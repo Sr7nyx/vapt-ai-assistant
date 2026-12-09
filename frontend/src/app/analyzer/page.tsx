@@ -7,6 +7,7 @@ import { useJob } from "@/hooks/useJob";
 import { useProject } from "@/lib/ProjectContext";
 import { getApiKey, getActiveJob, setActiveJob, buildLaneConfig } from "@/lib/prefs";
 import { Project } from "@/lib/types";
+import { digestCandidates } from "@/lib/scanDigest";
 import { useToast } from "@/components/Toast";
 import { Spinner } from "@/components/Loading";
 import JobLog from "@/components/JobLog";
@@ -39,7 +40,10 @@ const TEXT_EXT = ["txt", "log", "json", "har", "csv", "xml", "yaml", "yml", "md"
 const PER_FILE_CAP = 15000;
 
 type F = Record<string, unknown>;
-type Attachment = { name: string; content: string; skipped: boolean };
+// note: shown on the chip, e.g. "ZAP report, 19 alerts" or why a file was skipped.
+type Attachment = { name: string; content: string; skipped: boolean; note?: string };
+// Scanner reports in HTML are parsed by the backend instead of read as text.
+const REPORT_EXT = ["html", "htm"];
 
 export default function AnalyzerPage() {
   const { data: session } = useSession();
@@ -54,6 +58,7 @@ export default function AnalyzerPage() {
   const [status, setStatus] = useState(STATUSES[0]);
   const [input, setInput] = useState("");
   const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [attaching, setAttaching] = useState(false);
   const [jobId, setJobId] = useState<string | null>(null);
   const [results, setResults] = useState<F[]>([]);
   const [editingIdx, setEditingIdx] = useState<number | null>(null);
@@ -104,15 +109,37 @@ export default function AnalyzerPage() {
   const addFiles = async (list: FileList | null) => {
     if (!list) return;
     const next: Attachment[] = [];
+    setAttaching(true);
     for (const file of Array.from(list)) {
       const ext = (file.name.split(".").pop() || "").toLowerCase();
       if (TEXT_EXT.includes(ext)) {
         const text = await file.text();
         next.push({ name: file.name, content: text.slice(0, PER_FILE_CAP), skipped: false });
+      } else if (REPORT_EXT.includes(ext)) {
+        // Same offline parser as the Import page: no model call, no demo run.
+        try {
+          const res = await api.scanParse(token, [file]);
+          const fmt: string = res?.per_file?.[0]?.format || "Unknown";
+          const cands = Array.isArray(res?.candidates) ? res.candidates : [];
+          if (cands.length === 0) {
+            next.push({ name: file.name, content: "", skipped: true, note: "not a recognised scanner report" });
+          } else {
+            const alerts = new Set(cands.map((c: { title?: string }) => c.title)).size;
+            next.push({
+              name: file.name,
+              content: digestCandidates(fmt, cands, PER_FILE_CAP),
+              skipped: false,
+              note: `${fmt}, ${alerts} alert(s)`,
+            });
+          }
+        } catch (e) {
+          next.push({ name: file.name, content: "", skipped: true, note: `could not parse: ${(e as Error).message.slice(0, 80)}` });
+        }
       } else {
         next.push({ name: file.name, content: "", skipped: true });
       }
     }
+    setAttaching(false);
     setAttachments((prev) => [...prev, ...next]);
   };
 
@@ -289,7 +316,7 @@ export default function AnalyzerPage() {
             <input
               type="file"
               multiple
-              accept=".txt,.log,.json,.har,.csv,.xml,.yaml,.yml,.md"
+              accept=".txt,.log,.json,.har,.csv,.xml,.yaml,.yml,.md,.html,.htm"
               className="hidden"
               onChange={(e) => {
                 addFiles(e.target.files);
@@ -297,14 +324,20 @@ export default function AnalyzerPage() {
               }}
             />
             Attach text evidence &mdash; TXT, LOG, JSON, HAR, CSV, XML, YAML, MD, up to{" "}
-            {PER_FILE_CAP.toLocaleString()} chars each
+            {PER_FILE_CAP.toLocaleString()} chars each. ZAP HTML reports are parsed and condensed to one
+            entry per alert.
           </label>
+          {attaching && (
+            <p className="text-xs text-muted mt-2 flex items-center gap-2">
+              <Spinner /> Parsing attachment
+            </p>
+          )}
           {attachments.length > 0 && (
             <div className="flex flex-wrap gap-2 mt-2">
               {attachments.map((a, i) => (
                 <span key={i} className={`chip flex items-center gap-2 ${a.skipped ? "text-warn" : ""}`}>
                   {a.name}
-                  {a.skipped && " (not text)"}
+                  {a.note ? <span className="text-muted">({a.note})</span> : a.skipped && " (not text)"}
                   <button className="hover:text-danger" onClick={() => removeAttachment(i)} aria-label="Remove">
                     &#215;
                   </button>
@@ -314,7 +347,8 @@ export default function AnalyzerPage() {
           )}
           {skippedCount > 0 && (
             <p className="text-xs text-warn mt-1">
-              {skippedCount} non-text file(s) attached but not sent — the analysis pipeline is text-only.
+              {skippedCount} file(s) attached but not sent: the analysis pipeline reads text and recognised
+              scanner reports only.
             </p>
           )}
         </Field>

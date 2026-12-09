@@ -479,7 +479,12 @@ def verify_cacheable_sensitive(finding, ex):
 
     cache = " ".join(em.header(ex, "cache-control")).lower()
     pragma = " ".join(em.header(ex, "pragma")).lower()
-    prevented = any(d in cache for d in ("no-store", "private")) or "no-cache" in pragma or "no-cache" in cache
+    # Only no-store (and, for shared caches, private) prevents storage. no-cache
+    # does not: RFC 9111 lets a cache store the response and reuse it after
+    # revalidation. Treating no-cache as "prevented" refuted exactly the case
+    # scanners raise ("Re-examine Cache-control Directives").
+    prevented = any(d in cache for d in ("no-store", "private"))
+    revalidate_only = "no-cache" in cache or "no-cache" in pragma
 
     authenticated = bool(em.request_header(ex, "authorization") or em.request_header(ex, "cookie"))
     sets_session = any(
@@ -490,6 +495,12 @@ def verify_cacheable_sensitive(finding, ex):
     if prevented:
         return _result(REFUTED, "cacheable",
                        f"The response prevents caching ({cache or pragma}).", ex)
+    if revalidate_only:
+        return _result(INSUFFICIENT, "cacheable",
+                       "The response sets no-cache, which still permits a cache to store it (it must "
+                       "revalidate before reuse). That is weaker than no-store, but nothing here shows "
+                       "a stored copy being served to another user.", ex,
+                       f"cache-control: {cache or 'absent'}; pragma: {pragma or 'absent'}")
     if authenticated or sets_session:
         return _result(CONFIRMED, "cacheable",
                        "The response carries authenticated content and sets no directive preventing "
@@ -509,11 +520,18 @@ _STACK_MARKERS = re.compile(
 )
 
 
+# Written by scan_import when a long body is cut down to an excerpt.
+_EXCERPT_MARKER = re.compile(r"\[(?:excerpt|truncated): [\d,]+ (?:of|chars)")
+
+
 def verify_error_disclosure(finding, ex):
     """A verbose-error claim: the response body must actually contain one."""
     title = _title(finding)
+    # Error and debug output only. A bare "information disclosure" also covers
+    # storage contents, comments and version strings; claiming those meant
+    # refuting them for lacking a stack trace they were never about.
     if not re.search(r"\b(stack trace|error (message|disclosure)|verbose error|debug (output|information)|"
-                     r"information disclosure)\b", title):
+                     r"exception (message|disclosure))", title):
         return None
 
     body = ((ex.get("response") or {}).get("body")) or ""
@@ -525,6 +543,12 @@ def verify_error_disclosure(finding, ex):
         return _result(CONFIRMED, "error_disclosure",
                        "The response body contains an interpreter or framework error trace.",
                        ex, m.group(0)[:120])
+    if _EXCERPT_MARKER.search(body):
+        # Imported scanner evidence carries part of a long body. Absence in an
+        # excerpt is not absence in the response.
+        return _result(INSUFFICIENT, "error_disclosure",
+                       "Only an excerpt of the response body is available and it carries no recognisable "
+                       "trace; the full body may.", ex)
     status = (ex.get("response") or {}).get("status", 0)
     if status >= 500:
         return _result(INSUFFICIENT, "error_disclosure",

@@ -71,6 +71,17 @@ class TestCacheable:
         r = v.verify_finding({"title": "Cacheable HTTPS response", "affected_url": "/my-account", "evidence": ev})
         assert r["status"] == v.REFUTED
 
+    def test_no_cache_alone_does_not_refute(self):
+        # RFC 9111: no-cache permits storage, it only forces revalidation.
+        ev = "GET /my-account HTTP/1.1\nCookie: session=abc\n\nHTTP/1.1 200 OK\nCache-Control: no-cache\n\nhi"
+        r = v.verify_finding({"title": "Re-examine Cache-control Directives", "affected_url": "/my-account", "evidence": ev})
+        assert r["status"] == v.INSUFFICIENT
+
+    def test_private_refutes_a_shared_cache_claim(self):
+        ev = "GET /my-account HTTP/1.1\nCookie: session=abc\n\nHTTP/1.1 200 OK\nCache-Control: private, no-cache\n\nhi"
+        r = v.verify_finding({"title": "Cacheable HTTPS response", "affected_url": "/my-account", "evidence": ev})
+        assert r["status"] == v.REFUTED
+
     def test_unauthenticated_content_may_legitimately_be_cacheable(self):
         ev = "GET /about HTTP/1.1\n\nHTTP/1.1 200 OK\nContent-Type: text/html\n\nabout us"
         r = v.verify_finding({"title": "Cacheable HTTPS response", "affected_url": "/about", "evidence": ev})
@@ -88,6 +99,20 @@ class TestErrorDisclosure:
         ev = "GET /x HTTP/1.1\n\nHTTP/1.1 404 Not Found\nContent-Type: text/html\n\n<h1>Not found</h1>"
         r = v.verify_finding({"title": "Verbose error message disclosure", "affected_url": "/x", "evidence": ev})
         assert r["status"] == v.REFUTED
+
+    def test_unrelated_information_disclosure_is_not_claimed(self):
+        # localStorage contents, comments, versions: not error output.
+        ev = "GET /x HTTP/1.1\n\nHTTP/1.1 200 OK\nContent-Type: text/html\n\n<p>ok</p>"
+        for title in ("Information Disclosure - Suspicious Comments",
+                      "Information Disclosure - Information in Browser localStorage"):
+            r = v.verify_finding({"title": title, "affected_url": "/x", "evidence": ev})
+            assert r is None, title
+
+    def test_an_excerpt_without_a_trace_is_insufficient_not_refuted(self):
+        ev = ("GET /x HTTP/1.1\n\nHTTP/1.1 200 OK\n\n<p>head of page</p>...\n"
+              "[truncated: 1,800 of 34,490 chars]")
+        r = v.verify_finding({"title": "Information Disclosure - Debug Error Messages", "affected_url": "/x", "evidence": ev})
+        assert r["status"] == v.INSUFFICIENT
 
     def test_a_500_without_a_trace_discloses_nothing(self):
         ev = "GET /x HTTP/1.1\n\nHTTP/1.1 500 Internal Server Error\n\nSomething went wrong"

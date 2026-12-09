@@ -234,7 +234,16 @@ export default function ImportPage() {
         </div>
 
         <Field label="Scanner files">
-          <input type="file" multiple accept=".xml,.nessus,.json,.csv" className="text-sm" onChange={(e) => setFiles(e.target.files)} />
+          <input
+            type="file"
+            multiple
+            accept=".xml,.nessus,.json,.csv,.html,.htm"
+            className="text-sm"
+            onChange={(e) => setFiles(e.target.files)}
+          />
+          <p className="text-xs text-muted mt-1">
+            Burp XML, ZAP (JSON, XML or HTML report), Nessus, Nmap XML, CSV.
+          </p>
         </Field>
         <div>
           <button className="btn" onClick={parse} disabled={parsing}>

@@ -3,7 +3,8 @@ finding candidates that match the app's finding shape.
 
 Supported formats (auto-detected):
   - Burp Suite       (XML issues export;   root <issues>)
-  - OWASP ZAP        (JSON report, or XML  root <OWASPZAPReport>)
+  - OWASP ZAP        (JSON report, XML root <OWASPZAPReport>, or the HTML report --
+                      "Traditional HTML Report", with or without requests/responses)
   - Nessus / Tenable (.nessus XML;         root <NessusClientData_v2>)
   - Nmap             (XML -oX;             root <nmaprun>)
   - Generic CSV      (best-effort column mapping)
@@ -26,6 +27,7 @@ import html
 import json
 import base64
 import xml.etree.ElementTree as ET
+from html.parser import HTMLParser
 from collections import Counter
 
 SEVERITY_CANON = ["Critical", "High", "Medium", "Low", "Informational"]
@@ -270,6 +272,232 @@ def parse_zap_xml(root):
 
 
 # ---------------------------------------------------------------------------
+# OWASP ZAP (HTML report)
+# ---------------------------------------------------------------------------
+# The HTML report is what most people actually have: it is ZAP's default export
+# and what gets emailed around. Its "Alert Detail" section is one
+# <table class="results"> per alert, with a stable two-column layout:
+#
+#   <th class="risk-N">High</th><th class="risk-N">Alert name</th>
+#   Description | ...
+#   URL (indent1)            <- starts an instance
+#     Method / Parameter / Attack / Evidence / Other Info / Request Header ...
+#   Instances | Solution | Reference | Tags | CWE Id | WASC Id | Plugin Id
+#
+# Parsed with the stdlib HTMLParser (no scripts run, nothing fetched). Report
+# files are large -- tens of MB when responses are included -- so it streams the
+# document once and keeps only the alert tables.
+_ZAP_HTML_MARKERS = ("ZAP Scanning Report", "ZAP by Checkmarx", "OWASP ZAP")
+_ZAP_HTML_INSTANCE_FIELDS = {
+    "node name", "method", "parameter", "attack", "evidence", "other info",
+    "request header", "request body", "response header", "response body",
+}
+_REQ_BODY_CAP = 2000
+_RESP_BODY_CAP = 1800
+
+
+class _ZapHtmlTables(HTMLParser):
+    """Collect every <table class="results"> as rows of cells.
+
+    Each cell is {"tag", "cls", "text", "links"}. Line breaks (<br>, block ends)
+    become newlines; template indentation (newline + tabs) is dropped, while
+    the content's own spacing is kept, since response bodies are evidence.
+    """
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.tables = []
+        self._table = None
+        self._row = None
+        self._cell = None
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == "table":
+            if "results" in (a.get("class") or "").split():
+                self._table = []
+            return
+        if self._table is None:
+            return
+        if tag == "tr":
+            self._row = []
+        elif tag in ("td", "th") and self._row is not None:
+            self._cell = {"tag": tag, "cls": a.get("class") or "", "text": [], "links": []}
+        elif self._cell is not None:
+            if tag == "br":
+                self._cell["text"].append("\n")
+            elif tag == "a" and a.get("href"):
+                self._cell["links"].append(a["href"])
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+
+    def handle_endtag(self, tag):
+        if self._table is None:
+            return
+        if tag in ("div", "p") and self._cell is not None:
+            self._cell["text"].append("\n")
+        elif tag in ("td", "th") and self._cell is not None and self._row is not None:
+            self._cell["text"] = _clean_cell("".join(self._cell["text"]))
+            self._row.append(self._cell)
+            self._cell = None
+        elif tag == "tr" and self._row is not None:
+            if self._row:
+                self._table.append(self._row)
+            self._row = None
+        elif tag == "table":
+            self.tables.append(self._table)
+            self._table = None
+
+    def handle_data(self, data):
+        if self._cell is not None:
+            # Template indentation is "\n" followed by tabs; content never is.
+            self._cell["text"].append(re.sub(r"\r?\n\t*", "", data))
+
+
+def _clean_cell(text):
+    lines = [ln.rstrip() for ln in text.split("\n")]
+    out = "\n".join(lines).strip("\n")
+    return re.sub(r"\n{3,}", "\n\n", out).strip()
+
+
+def _zap_label(cell):
+    """'Request Header - size: 949 bytes.' -> 'request header'."""
+    label = re.split(r"\s*-\s*size\b", cell["text"], maxsplit=1)[0]
+    return label.strip().rstrip(":").lower()
+
+
+def _excerpt(body, needle, cap):
+    """The part of a long body around the scanner's evidence, else its head."""
+    if len(body) <= cap:
+        return body
+    if needle:
+        i = body.find(needle[:200])
+        if i != -1:
+            start = max(0, i - cap // 3)
+            end = min(len(body), start + cap)
+            return ("..." if start else "") + body[start:end] + ("..." if end < len(body) else "") + \
+                f"\n[excerpt: {end - start:,} of {len(body):,} chars, around the evidence]"
+    return body[:cap] + f"...\n[truncated: {cap:,} of {len(body):,} chars]"
+
+
+def _zap_instance_evidence(inst):
+    parts = [f"{inst.get('method') or 'GET'} {inst.get('url', '')}".strip()]
+    for key, label in (("parameter", "Parameter"), ("attack", "Attack"),
+                       ("evidence", "Evidence"), ("other info", "Other info")):
+        if inst.get(key):
+            parts.append(f"{label}: {inst[key]}")
+    text = "\n".join(parts)
+
+    # Laid out as plain HTTP -- request line, headers, blank line, body, then the
+    # status line -- so evidence_model can split it into an exchange and the
+    # deterministic verifiers can check it like a pasted Burp request.
+    req_h = inst.get("request header", "")
+    if req_h:
+        text += "\n\n--- Request ---\n" + req_h
+        if inst.get("request body"):
+            text += "\n\n" + _excerpt(inst["request body"], inst.get("attack", ""), _REQ_BODY_CAP)
+    resp_h = inst.get("response header", "")
+    if resp_h:
+        text += "\n\n--- Response ---\n" + resp_h
+        if inst.get("response body"):
+            text += "\n\n" + _excerpt(inst["response body"], inst.get("evidence", ""), _RESP_BODY_CAP)
+    return text
+
+
+def _zap_html_alert(rows):
+    """One alert table -> (alert dict, [instance dicts]) or None."""
+    head = rows[0] if rows else []
+    if len(head) < 2 or head[0]["tag"] != "th":
+        return None
+    m = re.search(r"risk-(\d)", head[0]["cls"])
+    severity = _ZAP_RISK.get(m.group(1)) if m else None
+    severity = severity or canon_severity(head[0]["text"])
+    alert = {"title": head[1]["text"] or "ZAP alert", "severity": severity, "tags": []}
+    instances = []
+    for row in rows[1:]:
+        if len(row) < 2:
+            continue
+        label = _zap_label(row[0])
+        value = row[1]["text"]
+        if label == "url" and "indent1" in row[0]["cls"]:
+            instances.append({"url": value})
+        elif label in _ZAP_HTML_INSTANCE_FIELDS and "indent2" in row[0]["cls"] and instances:
+            instances[-1][label] = value
+        elif label == "tags":
+            alert["tags"] = [t for t in value.split("\n") if t.strip()]
+        elif label in ("other info", "other information"):
+            alert["other info"] = value
+        elif label:
+            alert[label] = value
+    return alert, instances
+
+
+def is_zap_html(text):
+    head = text[:4000]
+    return "<html" in head.lower() and any(mk in head for mk in _ZAP_HTML_MARKERS)
+
+
+def parse_zap_html(text):
+    parser = _ZapHtmlTables()
+    parser.feed(text)
+    parser.close()
+
+    cands = []
+    for rows in parser.tables:
+        try:
+            parsed = _zap_html_alert(rows)
+            if not parsed:
+                continue
+            alert, instances = parsed
+            name, severity = alert["title"], alert["severity"]
+            cwe = _cwe_from_field(alert.get("cwe id", ""))
+            if cwe == "CWE-0":
+                cwe = ""
+            cwe = cwe or _first_cwe(*alert["tags"])
+            desc = alert.get("description", "")
+            solution = alert.get("solution", "")
+            refs = [alert.get("reference", "")]
+            # CVEs arrive in the Tags and, for Vulnerable JS Library, sometimes only
+            # in an instance's Other Info.
+            cve_text = " ".join(alert["tags"] + [alert.get("other info", "")] +
+                                [i.get("other info", "") for i in instances])
+            cves = sorted({c.upper() for c in re.findall(r"CVE-\d{4}-\d{4,7}", cve_text, re.I)})
+            if cves:
+                # Kept in references so cve_enrich picks them up (EPSS / KEV / NVD).
+                refs.append("CVEs: " + ", ".join(cves))
+            reference = "\n".join(r for r in refs if r)
+            plugin = alert.get("plugin id", "")
+            remark = (
+                f"[SCANNER IMPORT] Source: OWASP ZAP (HTML report)"
+                f"{' | Plugin: ' + plugin if plugin else ''}"
+                f"{' | WASC: ' + alert['wasc id'] if alert.get('wasc id') else ''}"
+                " | Confidence: not included in the HTML report"
+            )
+            common = dict(
+                title=name, severity=severity, cwe=cwe, description=desc, remediation=solution,
+                references_data=reference, source="OWASP ZAP", scanner_confidence="",
+                noise=(severity == "Informational"), additional_remarks=remark,
+            )
+            if not instances:
+                cands.append(_candidate(evidence=alert.get("other info") or desc, **common))
+                continue
+            for inst in instances:
+                url = inst.get("url", "")
+                host = re.match(r"^(https?://[^/]+)", url)
+                if alert.get("other info") and not inst.get("other info"):
+                    inst["other info"] = alert["other info"]
+                cands.append(_candidate(
+                    affected_host=host.group(1) if host else "", affected_url=url,
+                    http_method=inst.get("method", ""), parameter=inst.get("parameter", ""),
+                    evidence=_zap_instance_evidence(inst), **common,
+                ))
+        except Exception:
+            continue
+    return cands
+
+
+# ---------------------------------------------------------------------------
 # Nessus (.nessus)
 # ---------------------------------------------------------------------------
 _NESSUS_SEV = {"4": "Critical", "3": "High", "2": "Medium", "1": "Low", "0": "Informational"}
@@ -455,6 +683,16 @@ def detect_and_parse(filename, data):
         return ("Nessus", parse_nessus(root) if root is not None else [], warnings)
     if name.endswith(".csv"):
         return ("CSV import", parse_csv(as_text()), warnings)
+    if name.endswith((".html", ".htm")):
+        text = as_text()
+        if is_zap_html(text):
+            cands = parse_zap_html(text)
+            if not cands:
+                warnings.append("Looks like a ZAP HTML report, but no alert tables were found. "
+                                "Export with the 'Traditional HTML Report' template.")
+            return ("OWASP ZAP (HTML)", cands, warnings)
+        warnings.append("HTML file is not a recognised ZAP report.")
+        return ("Unknown HTML", [], warnings)
     if name.endswith(".har"):
         warnings.append("HAR captures proxy traffic, not scanner findings; HAR import is not supported yet.")
         return ("HAR (unsupported)", [], warnings)
@@ -470,6 +708,9 @@ def detect_and_parse(filename, data):
         return ("Unknown JSON", [], warnings)
 
     # Content sniffing when the extension is missing or generic (.xml etc.)
+    head = as_text()[:4000] if data else ""
+    if is_zap_html(head):
+        return ("OWASP ZAP (HTML)", parse_zap_html(as_text()), warnings)
     root = try_xml()
     if root is not None:
         tag = _localname(root.tag)
