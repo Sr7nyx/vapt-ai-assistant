@@ -33,6 +33,10 @@ DEFAULT_ALLOWED_HOSTS = {
     "integrate.api.nvidia.com",
     "models.inference.ai.azure.com",
     "generativelanguage.googleapis.com",
+    # RouterHub: prepaid gateway to open-weight and abliterated models, base URL
+    # https://routerhub.si/v1. Its privacy page does not say whether API prompts
+    # are retained, so redaction (redaction.py) matters more than usual here.
+    "routerhub.si",
 }
 
 LANES = ("MAIN", "REVIEW")

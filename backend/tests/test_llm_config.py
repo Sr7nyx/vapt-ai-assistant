@@ -44,6 +44,7 @@ class TestAllowedProviders:
             "https://api.openai.com/v1",
             "https://api.mistral.ai/v1",
             "https://api.together.xyz/v1",
+            "https://routerhub.si/v1",
         ],
     )
     def test_known_providers_accepted(self, url):

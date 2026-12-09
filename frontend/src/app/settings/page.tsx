@@ -20,6 +20,7 @@ const PRESETS = [
   { label: "OpenAI", url: "https://api.openai.com/v1" },
   { label: "Together", url: "https://api.together.xyz/v1" },
   { label: "Mistral", url: "https://api.mistral.ai/v1" },
+  { label: "RouterHub", url: "https://routerhub.si/v1" },
 ];
 
 type TestState = { lane: string; ok: boolean; message: string } | null;
