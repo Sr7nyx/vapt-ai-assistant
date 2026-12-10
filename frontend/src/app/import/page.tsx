@@ -1,6 +1,9 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
+import { splitAll } from "@/lib/instances";
+import { commitInChunks, commitMessage } from "@/lib/commit";
+import { AssetCell } from "@/components/Instances";
 import { api } from "@/lib/api";
 import { invalidate } from "@/lib/cache";
 import { useJob } from "@/hooks/useJob";
@@ -59,6 +62,9 @@ export default function ImportPage() {
   const [absent, setAbsent] = useState<AbsentFinding[]>([]);
   const [excludeNoise, setExcludeNoise] = useState(true);
   const [hideFp, setHideFp] = useState(false);
+  // On: one finding per issue, listing every affected host. Off: one per instance.
+  const [mergeHosts, setMergeHosts] = useState(true);
+  const [commitProgress, setCommitProgress] = useState("");
   const [jobId, setJobId] = useState<string | null>(null);
   const [parsing, setParsing] = useState(false);
   const [committing, setCommitting] = useState(false);
@@ -143,8 +149,9 @@ export default function ImportPage() {
     }
   };
 
-  const effective: Candidate[] =
+  const grouped: Candidate[] =
     job?.done && job.status === "done" && Array.isArray(job.result) ? (job.result as Candidate[]) : candidates;
+  const effective: Candidate[] = mergeHosts ? grouped : splitAll(grouped);
 
   // Rows are keyed by their index in the UNFILTERED list, so toggling a filter
   // does not reassign keys to different candidates mid-selection.
@@ -169,18 +176,22 @@ export default function ImportPage() {
     }
     setCommitting(true);
     try {
-      const r = await api.commitCandidates(token, projectId, batch);
+      const r = await commitInChunks(token, projectId, batch, {
+        merge: mergeHosts,
+        onProgress: (done, total) => setCommitProgress(total > 25 ? `${done}/${total}` : ""),
+      });
       invalidate("overview");
       // Findings, reports and retest all read a cached findings list keyed by
       // project. Without this they would serve the list from before this commit.
       invalidate("findings:");
       invalidate("retest:");
-      notify(`Committed ${r.committed}, skipped ${r.skipped} already present`, "success");
+      notify(commitMessage(r), "success");
       sel.clear();
     } catch (e) {
       notify((e as Error).message, "error");
     } finally {
       setCommitting(false);
+      setCommitProgress("");
     }
   };
 
@@ -276,11 +287,22 @@ export default function ImportPage() {
             <label className="flex gap-2 items-center">
               <input type="checkbox" checked={hideFp} onChange={(e) => setHideFp(e.target.checked)} /> Hide likely FPs
             </label>
+            <label className="flex gap-2 items-center" title="One finding per issue, listing every affected host and URL">
+              <input
+                type="checkbox"
+                checked={mergeHosts}
+                onChange={(e) => {
+                  setMergeHosts(e.target.checked);
+                  sel.clear(); // row indices change when instances are split or merged
+                }}
+              />{" "}
+              Merge same issue across hosts
+            </label>
             <button className="btn-sm" onClick={triage} disabled={triaging}>
               {triaging ? "Triaging…" : "Run AI triage"}
             </button>
             <button className="btn-sm" onClick={() => commit()} disabled={committing}>
-              {committing ? "Committing…" : `Commit all ${shown.length}`}
+              {committing ? `Committing${commitProgress ? ` ${commitProgress}` : "…"}` : `Commit all ${shown.length}`}
             </button>
           </div>
 
@@ -405,7 +427,7 @@ export default function ImportPage() {
                       </span>
                     </td>
                     <td className="max-w-xs truncate">{c.title}</td>
-                    <td className="max-w-xs truncate text-accent text-xs">{c.affected_url || c.affected_host}</td>
+                    <td className="max-w-xs truncate"><AssetCell f={c} /></td>
                     <td className="text-xs">{c.cwe}</td>
                   </tr>
                 ))}

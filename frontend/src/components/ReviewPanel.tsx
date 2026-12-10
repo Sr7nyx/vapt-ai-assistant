@@ -129,7 +129,13 @@ export default function ReviewPanel({
           </div>
           <p className="text-xs text-muted mt-1.5">
             Checked by parsing the evidence, not by asking a model.
-            {verification.exchange_count ? (
+            {verification.instances?.length ? (
+              <>
+                {" "}
+                Each of the {verification.instances.length} affected asset(s) was checked against its own
+                request and response.
+              </>
+            ) : verification.exchange_count ? (
               <>
                 {" "}
                 {verification.exchange_id ? (

@@ -62,6 +62,8 @@ create table if not exists findings (
     updated_at         text default ''
 );
 create index if not exists idx_findings_project on findings(project_id);
+-- Merged findings: one entry per affected asset (host, URL, method, parameter, evidence).
+alter table findings add column if not exists instances jsonb not null default '[]'::jsonb;
 
 create table if not exists llm_usage (
     id                bigserial primary key,

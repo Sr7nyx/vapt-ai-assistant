@@ -20,6 +20,8 @@ The whole thing turns on identity, so that is deliberate:
   weaker but honest; inventing a match on a missing field is not.
 """
 import re
+
+import finding_merge
 from urllib.parse import urlparse, parse_qsl, urlencode
 
 # Query parameters that are session or cache machinery rather than part of the
@@ -127,10 +129,16 @@ def classify(candidates, existing):
         reappraised present and still open, but the severity moved
     """
     by_print = {}
+    by_group = {}
     for e in existing or []:
         by_print.setdefault(fingerprint(e), []).append(e)
+        by_group.setdefault(finding_merge.group_key(e), []).append(e)
+
+    def _merged(f):
+        return len(finding_merge.instances_of(f)) > 1
 
     seen = set()
+    seen_ids = set()
     summary = {"new": 0, "regressed": 0, "unchanged": 0, "reappraised": 0}
     out = []
 
@@ -138,6 +146,15 @@ def classify(candidates, existing):
         fp = fingerprint(c)
         seen.add(fp)
         matches = by_print.get(fp)
+        if not matches:
+            # A merged finding names many URLs, so its fingerprint cannot match
+            # an exact one. When either side is merged, the issue itself (title +
+            # CWE) is the identity -- the same rule that merged it.
+            group = by_group.get(finding_merge.group_key(c)) or []
+            if group and (_merged(c) or any(_merged(e) for e in group)):
+                matches = group
+        if matches:
+            seen_ids.update(id(m) for m in matches)
         annotated = dict(c)
 
         if not matches:
@@ -174,7 +191,7 @@ def classify(candidates, existing):
     # closed automatically.
     absent = [
         e for e in (existing or [])
-        if fingerprint(e) not in seen
+        if fingerprint(e) not in seen and id(e) not in seen_ids
         and str(e.get("status") or "").strip().lower() not in CLOSED_STATUSES
     ]
     summary["absent"] = len(absent)

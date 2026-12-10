@@ -13,10 +13,11 @@ import RetestModal from "@/components/RetestModal";
 import MultiSelect from "@/components/MultiSelect";
 import ReviewPanel, { VerdictBadge, VerdictChip, ReviewFlag, VerifiedChip } from "@/components/ReviewPanel";
 import AuditTrail from "@/components/AuditTrail";
-import RetestGuide from "@/components/RetestGuide";
 import { Section } from "@/components/Terminal";
 import { useSelection } from "@/hooks/useSelection";
 import { MasterCheckbox, RowCheckbox, SelectionBar } from "@/components/SelectionBar";
+import { AssetCell, InstanceList } from "@/components/Instances";
+import { isMerged } from "@/lib/instances";
 
 const SEV_ORDER = ["Critical", "High", "Medium", "Low", "Informational"];
 
@@ -33,7 +34,6 @@ export default function FindingsPage() {
   // Tracked separately from row expansion so opening a finding to read it does not
   // fire a history request every time.
   const [historyFor, setHistoryFor] = useState<number | null>(null);
-  const [guideFor, setGuideFor] = useState<number | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [editing, setEditing] = useState<Record<string, unknown> | null>(null);
   const [retesting, setRetesting] = useState<Finding | null>(null);
@@ -151,6 +151,30 @@ export default function FindingsPage() {
     }
   };
 
+  // Folds findings already committed separately into one, e.g. the same header
+  // issue committed per host before merging existed.
+  const mergeSelected = async () => {
+    const items = sel.selectedItems;
+    if (items.length < 2) return;
+    const titles = new Set(items.map((f) => String(f.title || "").trim().toLowerCase()));
+    const note = titles.size > 1 ? " They have different titles; the first one's title and text are kept." : "";
+    if (!confirm(`Merge ${items.length} findings into one, keeping "${items[0].title}"?${note} The others are deleted; their hosts, URLs and evidence move to the kept finding.`)) return;
+    setBulkBusy(true);
+    try {
+      const r = await api.mergeFindings(token, items.map((f) => f.id));
+      invalidate("overview");
+      invalidate("findings:");
+      invalidate("retest:");
+      notify(`Merged ${r.merged + 1} findings into one with ${r.instances} instance(s)`, "success");
+      sel.clear();
+      load();
+    } catch (e) {
+      notify((e as Error).message, "error");
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
   return (
     <div className="animate-in grid gap-8">
       {/* Filters live on the section rule, the way the reports page does it: they
@@ -211,6 +235,11 @@ export default function FindingsPage() {
           </div>
 
           <SelectionBar count={sel.count} noun="finding" onClear={sel.clear}>
+            {sel.count > 1 && (
+              <button className="btn-sm" onClick={mergeSelected} disabled={bulkBusy}>
+                Merge selected
+              </button>
+            )}
             <button className="btn-sm-danger" onClick={deleteSelected} disabled={bulkBusy}>
               {bulkBusy ? "Deleting…" : "Delete selected"}
             </button>
@@ -253,7 +282,13 @@ export default function FindingsPage() {
                       <span className={sevClass(f.severity)}>[{f.severity}]</span>
                       <span className="text-muted text-xs shrink-0">[{f.status || "-"}]</span>
                       <span className="font-medium truncate flex-1">{f.title}</span>
-                      {asset && <span className="text-accent text-xs truncate max-w-[240px] hidden lg:inline">{asset}</span>}
+                      {asset && (
+                        // Block, not inline: max-width does nothing on an inline box,
+                        // so a long URL used to run past the card edge.
+                        <span className="hidden lg:block max-w-[300px] min-w-0 overflow-hidden whitespace-nowrap text-ellipsis">
+                          <AssetCell f={f as unknown as Record<string, unknown>} />
+                        </span>
+                      )}
                       <span className="flex gap-1 shrink-0">
                         <VerdictBadge verdict={f._verdict} />
                         <VerifiedChip verification={f._verification} />
@@ -264,7 +299,7 @@ export default function FindingsPage() {
                     </div>
 
                     {open && (
-                      <div className="px-4 pb-4 pt-1 border-t border-border/60 grid gap-3">
+                      <div className="px-4 pb-4 pt-1 border-t border-border/60 grid grid-cols-1 gap-3">
                         <div className="flex gap-1 flex-wrap">
                           {f._assessment?.risk?.priority && <span className="chip">Risk: {f._assessment.risk.priority}</span>}
                           {fw.owasp && <span className="chip">{fw.owasp}</span>}
@@ -274,7 +309,8 @@ export default function FindingsPage() {
                           {f.cvss && <span className="chip">{f.cvss as string}</span>}
                         </div>
 
-                        {asset && asset.startsWith("http") && (
+                        <InstanceList f={f as unknown as Record<string, unknown>} />
+                        {asset && asset.startsWith("http") && !isMerged(f as unknown as Record<string, unknown>) && (
                           <a href={asset} target="_blank" rel="noreferrer" className="text-accent text-sm hover:underline break-all">
                             {asset}
                           </a>
@@ -284,31 +320,6 @@ export default function FindingsPage() {
                         {typeof f.evidence === "string" && f.evidence && <Detail label="Evidence" mono>{f.evidence}</Detail>}
                         {typeof f.remediation === "string" && f.remediation && <Detail label="Remediation">{f.remediation}</Detail>}
                         {typeof f.references_data === "string" && f.references_data && <Detail label="References">{f.references_data}</Detail>}
-
-                        <div className="rounded-lg border border-border/60">
-                          <button
-                            className="w-full flex items-center gap-2 px-3 py-2 text-left"
-                            onClick={() => setGuideFor(guideFor === f.id ? null : f.id)}
-                            aria-expanded={guideFor === f.id}
-                          >
-                            <svg
-                              width="12" height="12" viewBox="0 0 24 24" fill="none"
-                              stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"
-                              className={`text-muted transition-transform ${guideFor === f.id ? "rotate-90" : ""}`}
-                            >
-                              <path d="m9 18 6-6-6-6" />
-                            </svg>
-                            <span className="term-h text-muted">Retest guide</span>
-                            <span className="text-[11px] text-muted ml-auto">
-                              ready-to-run commands to reproduce &amp; verify
-                            </span>
-                          </button>
-                          {guideFor === f.id && (
-                            <div className="px-3 pb-3 pt-1 border-t border-border/60">
-                              <RetestGuide findingId={f.id} />
-                            </div>
-                          )}
-                        </div>
 
                         <div className="rounded-lg border border-border/60">
                           <button

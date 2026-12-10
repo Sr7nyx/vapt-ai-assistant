@@ -8,7 +8,6 @@ import {
   UsageSummary,
   JobHistoryRow,
   RetestCampaign,
-  RetestGuide,
   AttackCoverage,
   LearningSummary,
 } from "./types";
@@ -89,8 +88,12 @@ export const api = {
 
   listFindings: (t: string | undefined, pid: number) => req<Finding[]>(t, "GET", `/projects/${pid}/findings`),
   createFinding: (t: string | undefined, pid: number, data: unknown) => req<{ id: number }>(t, "POST", `/projects/${pid}/findings`, { data }),
-  commitCandidates: (t: string | undefined, pid: number, candidates: unknown[]) =>
-    req<{ committed: number; skipped: number }>(t, "POST", `/projects/${pid}/findings/commit`, { candidates }),
+  commitCandidates: (t: string | undefined, pid: number, candidates: unknown[], merge = true) =>
+    req<{ committed: number; skipped: number; merged: number; updated: number }>(
+      t, "POST", `/projects/${pid}/findings/commit`, { candidates, merge }
+    ),
+  mergeFindings: (t: string | undefined, ids: number[]) =>
+    req<{ id: number; merged: number; instances: number }>(t, "POST", "/findings/merge", { ids }),
   updateFinding: (t: string | undefined, id: number, data: unknown) => req<unknown>(t, "PATCH", `/findings/${id}`, { data }),
   deleteFinding: (t: string | undefined, id: number) => req<unknown>(t, "DELETE", `/findings/${id}`),
   bulkDeleteFindings: (t: string | undefined, ids: number[]) =>
@@ -104,8 +107,6 @@ export const api = {
   attackCoverage: (t: string | undefined, pid: number) =>
     req<AttackCoverage>(t, "GET", `/projects/${pid}/attack`),
   retestFinding: (t: string | undefined, id: number, body: unknown) => req<unknown>(t, "POST", `/findings/${id}/retest`, body),
-  retestGuide: (t: string | undefined, id: number, ai = false) =>
-    req<RetestGuide>(t, "GET", `/findings/${id}/retest-guide${ai ? "?ai=1" : ""}`),
 
   analyze: (t: string | undefined, body: unknown) => req<{ job_id: string }>(t, "POST", "/analyze", body),
   scanTriage: (t: string | undefined, body: unknown) => req<{ job_id: string }>(t, "POST", "/scan/triage", body),

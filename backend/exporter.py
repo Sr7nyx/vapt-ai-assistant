@@ -1,4 +1,5 @@
 import json
+import finding_merge
 
 from docx import Document
 from xml.sax.saxutils import escape
@@ -213,8 +214,17 @@ def export_to_docx(project: dict, findings: list, exec_summary: str, methodology
     for f in findings:
         doc.add_heading(f"{f.get('title')} - ({f.get('severity')})", level=2)
         doc.add_paragraph(f"Category: {f.get('category', 'N/A')} | Status: {f.get('status', 'N/A')} | Environment: {f.get('environment', 'N/A')}")
-        doc.add_paragraph(f"Affected Host: {f.get('affected_host', 'N/A')} | Affected URL: {f.get('affected_url', 'N/A')}")
-        doc.add_paragraph(f"HTTP Method: {f.get('http_method', 'N/A')} | Parameter: {f.get('parameter', 'N/A')}")
+        insts = finding_merge.instances_of(f)
+        if len(insts) > 1:
+            hosts = [h for h in (f.get('affected_host') or '').split("\n") if h.strip()]
+            doc.add_paragraph(f"Affected assets: {len(hosts)} host(s), {len(insts)} instance(s)")
+            for i in insts:
+                where = " ".join(x for x in (i.get("http_method"), i.get("affected_url") or i.get("affected_host")) if x)
+                param = f" (parameter: {i.get('parameter')})" if i.get("parameter") else ""
+                doc.add_paragraph(where + param, style="List Bullet")
+        else:
+            doc.add_paragraph(f"Affected Host: {f.get('affected_host', 'N/A')} | Affected URL: {f.get('affected_url', 'N/A')}")
+            doc.add_paragraph(f"HTTP Method: {f.get('http_method', 'N/A')} | Parameter: {f.get('parameter', 'N/A')}")
         doc.add_paragraph(f"CWE: {f.get('cwe')}  |  CVSS Matrix: {f.get('cvss')}")
 
         flags = qa_flag_text(f)
@@ -460,7 +470,7 @@ def export_to_pdf(project: dict, findings: list, exec_summary: str, methodology:
             f"<b>Status:</b> {_pdf_text(f.get('status', 'Draft'))} | "
             f"<b>Category:</b> {_pdf_text(f.get('category', 'N/A'))}", body_style))
         story.append(Paragraph(
-            f"<b>Affected:</b> {_pdf_text(f.get('affected_url') or f.get('affected_host') or 'N/A')} | "
+            f"<b>Affected:</b> {'<br/>'.join(_pdf_text(u) for u in (f.get('affected_url') or f.get('affected_host') or 'N/A').split(chr(10)) if u.strip())} | "
             f"<b>Environment:</b> {_pdf_text(f.get('environment', 'N/A'))}", body_style))
         story.append(Paragraph(
             f"<b>HTTP Method:</b> {_pdf_text(f.get('http_method', 'N/A'))} | "

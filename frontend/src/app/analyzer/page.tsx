@@ -8,6 +8,9 @@ import { useProject } from "@/lib/ProjectContext";
 import { getApiKey, getActiveJob, setActiveJob, buildLaneConfig } from "@/lib/prefs";
 import { Project } from "@/lib/types";
 import { digestCandidates } from "@/lib/scanDigest";
+import { splitAll, groupAll } from "@/lib/instances";
+import { commitInChunks, commitMessage } from "@/lib/commit";
+import { AssetCell, InstanceList } from "@/components/Instances";
 import { useToast } from "@/components/Toast";
 import { Spinner } from "@/components/Loading";
 import JobLog from "@/components/JobLog";
@@ -62,6 +65,9 @@ export default function AnalyzerPage() {
   const [jobId, setJobId] = useState<string | null>(null);
   const [results, setResults] = useState<F[]>([]);
   const [editingIdx, setEditingIdx] = useState<number | null>(null);
+  // Results arrive merged (one finding per issue). Off splits them per instance.
+  const [mergeHosts, setMergeHosts] = useState(true);
+  const [commitProgress, setCommitProgress] = useState("");
   const [committing, setCommitting] = useState(false);
   const [limitMsg, setLimitMsg] = useState<string | null>(null);
   const [quotaTick, setQuotaTick] = useState(0);
@@ -203,35 +209,27 @@ export default function AnalyzerPage() {
       notify("Select a project first.", "error");
       return;
     }
-    const batch = subset && subset.length ? subset : results;
+    const batch = (subset && subset.length ? subset : results).map(applyDefaults);
     setCommitting(true);
     try {
-      let n = 0;
-      const failed: string[] = [];
-      for (const f of batch) {
-        try {
-          await api.createFinding(token, projectId, applyDefaults(f));
+      // One request per chunk, each written in a single transaction. This used
+      // to be one request per finding, which slowed with every finding selected.
+      const r = await commitInChunks(token, projectId, batch, {
+        merge: mergeHosts,
+        onProgress: (done, total) => setCommitProgress(total > 25 ? `${done}/${total}` : ""),
+      });
       invalidate("overview");
       // Findings, reports and retest all read a cached findings list keyed by
       // project. Without this they would serve the list from before this commit.
       invalidate("findings:");
       invalidate("retest:");
-          n++;
-        } catch (e) {
-          // One bad finding should not strand the rest of the batch.
-          failed.push(String(f.title || "untitled"));
-        }
-      }
-      if (failed.length) {
-        notify(`Committed ${n}; ${failed.length} failed (${failed[0]}${failed.length > 1 ? ", …" : ""})`, "error");
-      } else {
-        notify(`Committed ${n} finding(s) to the project`, "success");
-      }
+      notify(commitMessage(r), "success");
       sel.clear();
     } catch (e) {
       notify((e as Error).message, "error");
     } finally {
       setCommitting(false);
+      setCommitProgress("");
     }
   };
 
@@ -403,9 +401,25 @@ export default function AnalyzerPage() {
               />
               <h2 className="text-[11px] tracking-widest text-muted"><span className="text-accent">&gt;</span> {results.length} FINDING(S)</h2>
             </div>
-            <button className="btn-sm" onClick={() => commit()} disabled={committing}>
-              {committing ? "Committing…" : "Commit all"}
-            </button>
+            <div className="flex items-center gap-4">
+              <label className="flex gap-2 items-center text-sm" title="One finding per issue, listing every affected host and URL">
+                <input
+                  type="checkbox"
+                  checked={mergeHosts}
+                  onChange={(e) => {
+                    const on = e.target.checked;
+                    setMergeHosts(on);
+                    setResults((prev) => (on ? groupAll(prev) : splitAll(prev)));
+                    setEditingIdx(null);
+                    sel.clear(); // row indices change when instances are split or merged
+                  }}
+                />{" "}
+                Merge same issue across hosts
+              </label>
+              <button className="btn-sm" onClick={() => commit()} disabled={committing}>
+                {committing ? `Committing${commitProgress ? ` ${commitProgress}` : "…"}` : "Commit all"}
+              </button>
+            </div>
           </div>
 
           <SelectionBar count={sel.count} noun="finding" onClear={sel.clear}>
@@ -439,6 +453,9 @@ export default function AnalyzerPage() {
                     {typeof f.category === "string" && f.category && <span className="chip">{f.category}</span>}
                     {typeof f.status === "string" && f.status && <span className="chip">{f.status}</span>}
                   </div>
+                  <div className="mt-1 min-w-0">
+                    <AssetCell f={f} />
+                  </div>
                   {typeof f.description === "string" && f.description && (
                     <p className="text-sm text-muted mt-2 line-clamp-3">{f.description}</p>
                   )}
@@ -448,6 +465,7 @@ export default function AnalyzerPage() {
                 </button>
               </div>
               <ReviewPanel review={f._review as ReviewSummary | undefined} verdict={f._verdict as VerdictResolution | undefined} verification={f._verification as Verification | undefined} />
+              <InstanceList f={f} />
             </div>
           ))}
         </div>

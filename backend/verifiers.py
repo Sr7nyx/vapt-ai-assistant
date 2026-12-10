@@ -662,11 +662,17 @@ SINGLE_EXCHANGE_VERIFIERS = (
 def verify_finding(finding, raw_input=""):
     """Check a finding against the exchange it is about.
 
+    A merged finding (several instances) is checked one instance at a time, each
+    against its own evidence, and the results combined -- see _verify_merged.
+
     Returns None when no verifier handles this class of claim -- the common case,
     and not a failure. Most finding classes cannot be settled from text, and saying
     so is more useful than guessing.
     """
     finding = finding or {}
+    instances = finding.get("instances")
+    if isinstance(instances, list) and len(instances) > 1:
+        return _verify_merged(finding, instances, raw_input)
     text = "\n\n".join(
         t for t in (str(finding.get("evidence") or ""), str(raw_input or "")) if t.strip()
     )
@@ -733,4 +739,66 @@ def verify_finding(finding, raw_input=""):
         "summary": "; ".join(r["detail"] for r in results),
         "exchange_id": (ex or {}).get("id", ""),
         "exchange_count": len(exchanges),
+    }
+
+
+def _verify_merged(finding, instances, raw_input=""):
+    """Verify each instance of a merged finding on its own evidence.
+
+    Combined evidence holds one exchange per instance, so binding the merged
+    finding to a single exchange is ambiguous by construction. Checking instances
+    separately keeps every verdict exact. The issue stands if it is confirmed on
+    any asset; it is refuted only if refuted on every asset that could be checked.
+    """
+    base = {k: v for k, v in finding.items() if k != "instances"}
+    per = []
+    for n, inst in enumerate(instances, 1):
+        one = dict(base)
+        for k in ("affected_host", "affected_url", "http_method", "parameter", "evidence"):
+            one[k] = (inst or {}).get(k, "") or ""
+        cached = (inst or {}).get("_verification")
+        r = cached if isinstance(cached, dict) else verify_finding(
+            one, raw_input if not one["evidence"].strip() else "")
+        if r:
+            where = one["affected_url"] or one["affected_host"] or f"instance {n}"
+            per.append((where, r))
+    if not per:
+        return None
+
+    statuses = [r["status"] for _, r in per]
+    confirmed = [w for w, r in per if r["status"] == CONFIRMED]
+    refuted = [w for w, r in per if r["status"] == REFUTED]
+    if confirmed:
+        overall = CONFIRMED
+    elif refuted and len(refuted) == len(per):
+        overall = REFUTED
+    else:
+        overall = INSUFFICIENT
+
+    def _names(ws):
+        return ", ".join(ws[:4]) + (f" (+{len(ws) - 4} more)" if len(ws) > 4 else "")
+
+    parts = []
+    if confirmed:
+        parts.append(f"confirmed on {len(confirmed)} of {len(instances)} instance(s): {_names(confirmed)}")
+    if refuted:
+        parts.append(f"refuted on {len(refuted)}: {_names(refuted)}")
+    other = len(per) - len(confirmed) - len(refuted)
+    if other:
+        parts.append(f"inconclusive on {other}")
+    if len(per) < len(instances):
+        parts.append(f"no check applies to {len(instances) - len(per)}")
+
+    checks = []
+    for where, r in per:
+        for c in r.get("checks", []):
+            checks.append({**c, "detail": f"[{where}] {c.get('detail', '')}"})
+    return {
+        "status": overall,
+        "checks": checks,
+        "summary": "Merged finding " + "; ".join(parts) + ".",
+        "exchange_id": "",
+        "exchange_count": sum(r.get("exchange_count", 0) for _, r in per),
+        "instances": [{"where": w, "status": r["status"]} for w, r in per],
+        "statuses": statuses,
     }

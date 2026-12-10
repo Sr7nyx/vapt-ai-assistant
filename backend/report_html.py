@@ -27,6 +27,34 @@ SEVERITY_COLOUR = {
 SEVERITY_ORDER = ["Critical", "High", "Medium", "Low", "Informational"]
 
 
+def _assets_short(f):
+    """Summary-table cell: the URL, or "N hosts" plus the first host when merged."""
+    import finding_merge
+    insts = finding_merge.instances_of(f)
+    if len(insts) <= 1:
+        return _e(f.get('affected_url') or f.get('affected_host') or '')
+    hosts = [h for h in (f.get('affected_host') or '').split("\n") if h.strip()]
+    first = hosts[0] if hosts else ''
+    more = f" +{len(hosts) - 1} more" if len(hosts) > 1 else ""
+    return f"{_e(first)}{_e(more)}<br>{len(insts)} instances"
+
+
+def _assets_full(f):
+    """Detail block: every affected host and URL of a merged finding."""
+    import finding_merge
+    insts = finding_merge.instances_of(f)
+    if len(insts) <= 1:
+        return f"<div class='fid'>{_e(f.get('affected_url') or f.get('affected_host') or '')}</div>"
+    items = "".join(
+        f"<li>{_e(' '.join(x for x in (i.get('http_method'), i.get('affected_url') or i.get('affected_host')) if x))}"
+        f"{(' &middot; parameter ' + _e(i.get('parameter'))) if i.get('parameter') else ''}</li>"
+        for i in insts
+    )
+    hosts = len([h for h in (f.get('affected_host') or '').split("\n") if h.strip()])
+    return (f"<div class='fid'>Affected assets: {hosts} host(s), {len(insts)} instance(s)</div>"
+            f"<ul class='fid'>{items}</ul>")
+
+
 def _e(value):
     return html.escape("" if value is None else str(value))
 
@@ -249,7 +277,7 @@ def export_to_html(project, findings, exec_summary, methodology, filepath):
         f"<tr><td>{i + 1}</td><td>{_severity_chip(f.get('severity'))}</td>"
         f"<td>{_e(f.get('title'))} {_delta(f)}</td>"
         f"<td>{_e(f.get('status') or '')}</td>"
-        f"<td class='fid'>{_e(f.get('affected_url') or f.get('affected_host') or '')}</td></tr>"
+        f"<td class='fid'>{_assets_short(f)}</td></tr>"
         for i, f in enumerate(findings)
     )
 
@@ -269,7 +297,7 @@ def export_to_html(project, findings, exec_summary, methodology, filepath):
             <h3>{_e(f.get('title'))}</h3>
             {_delta(f)}
           </div>
-          <div class="fid">{_e(f.get('affected_url') or f.get('affected_host') or '')}</div>
+          {_assets_full(f)}
           <div class="tags">{tags}</div>
           {_verification(f)}
           {_block('Description', f.get('description'))}

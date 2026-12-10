@@ -11,6 +11,8 @@ export interface Project {
 
 export interface Finding {
   id: number;
+  /** Merged findings: one entry per affected asset. Empty or absent otherwise. */
+  instances?: import("./instances").Instance[];
   title: string;
   severity: string;
   cwe?: string;
@@ -136,6 +138,8 @@ export interface Verification {
    *  Empty when the finding could not be tied to one. */
   exchange_id?: string;
   exchange_count?: number;
+  /** Merged findings: one result per affected asset. */
+  instances?: { where: string; status: string }[];
 }
 
 export interface ScanDelta {
@@ -224,40 +228,6 @@ export interface RetestCampaign {
   delta: RetestDelta;
   candidates: RetestCandidate[];
   outcomes: Record<string, string>;
-}
-
-export interface RetestGuideCommand {
-  label: string;
-  command: string;
-  note?: string;
-}
-
-export interface RetestGuidePlaceholder {
-  placeholder: string;
-  means: string;
-}
-
-export interface RetestGuide {
-  generated: "deterministic" | "ai-enriched";
-  kind: "web" | "network";
-  class: string;
-  class_basis: string;
-  target: {
-    host: string;
-    port: string;
-    url: string;
-    method: string;
-    parameter: string;
-  };
-  objective: string;
-  prerequisites: string[];
-  commands: RetestGuideCommand[];
-  expected_vulnerable: string[];
-  expected_remediated: string[];
-  pass_fail: string;
-  evidence_to_capture: string[];
-  placeholders: RetestGuidePlaceholder[];
-  copy_all: string;
 }
 
 export interface AttackTactic {

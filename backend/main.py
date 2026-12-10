@@ -27,7 +27,7 @@ from typing import Optional, List, Dict, Any
 
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse, JSONResponse
 from pydantic import BaseModel
 
 import requests
@@ -45,9 +45,9 @@ import input_guard
 import exporter
 import report_html
 import finding_identity
+import finding_merge
 import attack_map
 import retest as retest_mod
-import retest_guide
 import learning
 import precedent
 from collections import Counter
@@ -65,6 +65,24 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="VAPT Assistant API", version="2.0.0", lifespan=lifespan)
+
+@app.middleware("http")
+async def _errors_carry_cors(request, call_next):
+    """Turn an unhandled exception into a JSON 500 INSIDE the CORS middleware.
+
+    Starlette answers unhandled errors from its outermost layer, above CORS, so
+    the response has no Access-Control-Allow-Origin header. The browser then
+    discards it and the page sees only "Failed to fetch" -- which is how a
+    failing commit reached the user with no reason attached. Registered before
+    CORSMiddleware, so it sits inside it and its responses get CORS headers.
+    """
+    try:
+        return await call_next(request)
+    except Exception as exc:
+        import traceback
+        traceback.print_exc()
+        return JSONResponse(status_code=500, content={"detail": f"Server error: {type(exc).__name__}: {exc}"[:500]})
+
 
 _origins = [o.strip() for o in os.environ.get("FRONTEND_ORIGINS", "http://localhost:3000").split(",") if o.strip()]
 app.add_middleware(
@@ -113,6 +131,13 @@ class FindingIn(BaseModel):
 
 class CommitIn(BaseModel):
     candidates: List[Dict[str, Any]]
+    # Merge findings that describe the same issue (title + CWE) into one finding
+    # listing every affected asset, including into a finding already stored.
+    merge: bool = True
+
+
+class MergeIn(BaseModel):
+    ids: List[int]
 
 
 class RetestIn(BaseModel):
@@ -559,28 +584,113 @@ def create_finding(project_id: int, body: FindingIn, user: User = Depends(get_cu
     return {"id": fid}
 
 
+def _group_results(findings):
+    """Merge model or triage output that repeats one issue across hosts.
+
+    Each source finding's own verification travels with its instance, so the
+    merged finding is judged per asset on the evidence it was found with rather
+    than re-checked against a combined block. Derived annotations on the merged
+    finding are dropped so _annotate recomputes them from the result.
+    """
+    findings = [f for f in (findings or []) if isinstance(f, dict)]
+    groups, order = {}, []
+    for f in findings:
+        k = finding_merge.group_key(f)
+        if k not in groups:
+            groups[k] = []
+            order.append(k)
+        groups[k].append(f)
+    out = []
+    for k in order:
+        items = groups[k]
+        if len(items) == 1:
+            out.append(items[0])
+            continue
+        merged = finding_merge.merge(items)
+        for inst, src in zip(merged.get("instances") or [], items):
+            if isinstance(src.get("_verification"), dict):
+                inst["_verification"] = src["_verification"]
+        for key in ("_verification", "_verdict", "_review", "_assessment"):
+            merged.pop(key, None)
+        out.append(merged)
+    return out
+
+
 @app.post("/projects/{project_id}/findings/commit")
 def commit_candidates(project_id: int, body: CommitIn, user: User = Depends(get_current_user)):
-    """Bulk-commit scanner candidates with asset-aware dedup: skip only true
-    duplicates (title + host + url + parameter) already in the project, so the
-    same issue on different URLs stays distinct."""
+    """Bulk-commit candidates in one transaction.
+
+    Exact duplicates already in the project (title + host + url + parameter) are
+    skipped. With merge on, a candidate for an issue the project already holds is
+    folded into that finding as new instances instead of becoming a second
+    finding, so a later scan that finds the same weakness on another host extends
+    the existing item rather than duplicating it.
+    """
     _require_project(user, project_id)
-    existing_keys = {_dupe_key(e) for e in store.get_findings_by_project(user.id, project_id)}
-    committed = 0
-    skipped = 0
-    for c in body.candidates:
-        key = _dupe_key(c)
-        if key in existing_keys:
+    existing = store.get_findings_by_project(user.id, project_id)
+    existing_keys = {_dupe_key(e) for e in existing}
+    by_group = {}
+    for e in existing:
+        by_group.setdefault(finding_merge.group_key(e), e)
+
+    candidates = finding_merge.group(body.candidates) if body.merge else list(body.candidates)
+    to_create, updates = [], {}
+    skipped = merged_into = 0
+    for c in candidates:
+        if _dupe_key(c) in existing_keys and len(finding_merge.instances_of(c)) <= 1:
             skipped += 1
             continue
-        payload = _strip_annotations(c)
-        store.create_finding(
-            user.id, project_id, payload,
-            actor=_actor(user), rationale=_engine_note(c),
-        )
-        existing_keys.add(key)
-        committed += 1
-    return {"committed": committed, "skipped": skipped}
+        target = by_group.get(finding_merge.group_key(c)) if body.merge else None
+        if target is not None:
+            fields, added = finding_merge.absorb(target, c)
+            if not added:
+                skipped += 1
+                continue
+            target.update(fields)                 # later candidates see the union
+            updates[target["id"]] = fields
+            merged_into += added
+            continue
+        to_create.append((_strip_annotations(c), _engine_note(c)))
+        existing_keys.add(_dupe_key(c))
+        if body.merge:
+            by_group.setdefault(finding_merge.group_key(c), c)
+
+    ids = store.create_findings(user.id, project_id, to_create, actor=_actor(user)) or []
+    for fid, fields in updates.items():
+        store.update_finding(user.id, fid, fields, actor=_actor(user))
+    return {"committed": len(ids), "skipped": skipped, "merged": merged_into,
+            "updated": len(updates)}
+
+
+@app.post("/findings/merge")
+def merge_findings(body: MergeIn, user: User = Depends(get_current_user)):
+    """Merge stored findings into the first selected one.
+
+    The kept finding takes every instance and the highest severity; the others are
+    deleted, each with an audit event naming where it went. Findings must belong
+    to one project -- merging across engagements would mix clients.
+    """
+    ids = list(dict.fromkeys(body.ids))
+    if len(ids) < 2:
+        raise HTTPException(status_code=400, detail="Select at least two findings to merge.")
+    rows = [store.get_finding(user.id, i) for i in ids]
+    if any(r is None for r in rows):
+        raise HTTPException(status_code=404, detail="One or more findings were not found.")
+    if len({r["project_id"] for r in rows}) > 1:
+        raise HTTPException(status_code=400, detail="Findings from different projects cannot be merged.")
+    keep = rows[0]
+    merged = finding_merge.merge(rows)
+    fields = {k: merged.get(k) for k in finding_merge.INSTANCE_FIELDS + (
+        "instances", "severity", "additional_remarks", "description", "impact", "remediation",
+        "references_data", "steps", "scenario")}
+    store.update_finding(user.id, keep["id"], fields, actor=_actor(user))
+    for r in rows[1:]:
+        store.record_event(user.id, r["id"], r["project_id"], actor=_actor(user), action="merged",
+                           field="merged_into", new_value=str(keep["id"]),
+                           rationale=f"merged into finding {keep['id']}")
+        store.delete_finding(user.id, r["id"], actor=_actor(user))
+    return {"id": keep["id"], "merged": len(rows) - 1,
+            "instances": len(finding_merge.instances_of(merged))}
 
 
 @app.patch("/findings/{finding_id}")
@@ -646,34 +756,6 @@ def finding_events(finding_id: int, user: User = Depends(get_current_user)):
     return events
 
 
-@app.get("/findings/{finding_id}/retest-guide")
-def finding_retest_guide(finding_id: int, ai: bool = False,
-                         api_key: Optional[str] = None,
-                         user: User = Depends(get_current_user)):
-    """Finding-specific retest guidance: the exact commands to reproduce and clear
-    this finding.
-
-    Derived from the finding on demand rather than stored, so every finding --
-    including ones committed before this feature existed -- has a guide, and it
-    cannot drift out of step with the finding. Access is authorised through the
-    finding itself, which is already owner-scoped.
-
-    The deterministic guide is always returned. `ai=1` additionally asks the review
-    lane to refine the prose under a strict no-fabrication constraint; if that is
-    unavailable or fails, the deterministic guide is returned unchanged, so the
-    endpoint never fails because of the optional AI step.
-    """
-    finding = store.get_finding(user.id, finding_id)
-    if not finding:
-        raise HTTPException(status_code=404, detail="Finding not found")
-
-    guide = retest_guide.build_guide(finding)
-    if ai:
-        guide = retest_guide.enrich(finding, guide, _api_key(api_key))
-    guide["copy_all"] = retest_guide.copy_all_text(guide)
-    return guide
-
-
 # --- Analyze (background job) ------------------------------------------------
 def _run_analyze(jid: str, user_id: str, api_key: str, analysis_type: str, raw_input: str, lanes: dict):
     job = _job(jid)
@@ -703,7 +785,7 @@ def _run_analyze(jid: str, user_id: str, api_key: str, analysis_type: str, raw_i
             store.record_usage_batch(user_id, usage_records)
         except Exception:
             pass
-        job["result"] = _annotate(findings, set_status=True)
+        job["result"] = _annotate(_group_results(findings), set_status=True)
         job["status"] = "done"
         job["progress"] = 1.0
         job["stage"] = "Complete"
@@ -852,6 +934,10 @@ async def scan_parse(
         all_candidates.extend(cands)
 
     deduped, removed = scan_import.dedupe(all_candidates)
+    instance_count = len(deduped)
+    # One finding per issue, with each affected URL/host kept as an instance.
+    # Also halves (or better) the reviewer calls a triage run makes.
+    deduped = finding_merge.group(deduped)
     deduped = scan_import.sort_candidates(deduped)
     for i, c in enumerate(deduped):
         c["_uid"] = f"scan_{i}"
@@ -894,6 +980,7 @@ async def scan_parse(
     return {
         "candidates": deduped, "removed": removed, "per_file": per_file,
         "warnings": warnings, "summary": scan_import.summarize(deduped),
+        "instance_count": instance_count,
         "delta": delta,
         "prior_savings": savings,
         # Open findings the scan did not report. Never closed automatically: the
@@ -941,7 +1028,7 @@ def _run_triage(jid: str, user_id: str, api_key: str, candidates: List[dict], la
             store.record_usage_batch(user_id, usage_records)
         except Exception:
             pass
-        job["result"] = _annotate(result, set_status=True) if isinstance(result, list) else result
+        job["result"] = _annotate(_group_results(result), set_status=True) if isinstance(result, list) else result
         job["status"] = "done"
         job["progress"] = 1.0
         job["stage"] = "Complete"

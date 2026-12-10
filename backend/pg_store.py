@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 
 import psycopg
 from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
 _DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
@@ -98,6 +99,9 @@ SCHEMA_STATEMENTS = [
     )
     """,
     "CREATE INDEX IF NOT EXISTS idx_findings_project ON findings(project_id)",
+    # Merged findings keep each affected asset (host, URL, method, parameter,
+    # evidence) here. Empty for a finding that was never merged.
+    "ALTER TABLE findings ADD COLUMN IF NOT EXISTS instances JSONB NOT NULL DEFAULT '[]'::jsonb",
     """
     CREATE TABLE IF NOT EXISTS llm_usage (
         id                BIGSERIAL PRIMARY KEY,
@@ -330,13 +334,37 @@ def delete_project(user_id, project_id):
 
 
 # --- Findings (scoped through parent project) --------------------------------
+def _no_nul(value):
+    """Postgres text cannot hold NUL. Scanner response bodies sometimes do, and
+    one such character used to fail the whole commit it was part of."""
+    return value.replace("\x00", "") if isinstance(value, str) else value
+
+
+def _instances(value):
+    if isinstance(value, str):
+        try:
+            value = json.loads(value or "[]")
+        except ValueError:
+            value = []
+    if not isinstance(value, list):
+        return []
+    out = []
+    for inst in value:
+        if isinstance(inst, dict):
+            # Underscore keys are display annotations (e.g. an instance's
+            # verification on a job result), never stored.
+            out.append({str(k): _no_nul(str(v if v is not None else ""))
+                        for k, v in inst.items() if not str(k).startswith("_")})
+    return out
+
+
 def normalize_finding_data(data: dict) -> dict:
     refs = data.get("references_data") or data.get("references") or ""
     now = _now()
 
     def v(key, default=""):
         value = data.get(key)
-        return default if value is None else value
+        return default if value is None else _no_nul(value)
 
     return {
         "title": v("title", "Untitled Finding"),
@@ -361,42 +389,78 @@ def normalize_finding_data(data: dict) -> dict:
         "fp_checks": v("fp_checks", ""),
         "retest_notes": v("retest_notes", ""),
         "additional_remarks": v("additional_remarks", ""),
-        "references_data": str(refs),
+        "references_data": _no_nul(str(refs)),
+        "instances": _instances(data.get("instances")),
         "created_at": v("created_at", now),
         "updated_at": now,
     }
 
 
+_INSERT_FINDING = """
+    INSERT INTO findings (
+        project_id, title, severity, cwe, cvss, category, status, environment,
+        affected_host, affected_url, http_method, parameter, owner,
+        description, evidence, evidence_files, impact, scenario, steps,
+        remediation, fp_checks, retest_notes, additional_remarks,
+        references_data, instances, created_at, updated_at
+    )
+    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+    RETURNING id
+"""
+
+
+def _insert_params(project_id, d):
+    return (
+        project_id, d["title"], d["severity"], d["cwe"], d["cvss"], d["category"], d["status"], d["environment"],
+        d["affected_host"], d["affected_url"], d["http_method"], d["parameter"], d["owner"],
+        d["description"], d["evidence"], d["evidence_files"], d["impact"], d["scenario"], d["steps"],
+        d["remediation"], d["fp_checks"], d["retest_notes"], d["additional_remarks"],
+        d["references_data"], Jsonb(d["instances"]), d["created_at"], d["updated_at"],
+    )
+
+
+_INSERT_EVENT = """
+    INSERT INTO finding_events
+        (user_id, project_id, finding_id, actor, action, field, old_value, new_value, rationale)
+    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+"""
+
+
 def create_finding(user_id, project_id, data: dict, actor="", rationale=""):
-    if not get_project(user_id, project_id):
-        return None  # not the user's project
-    d = normalize_finding_data(data)
-    row = _one(
-        """
-        INSERT INTO findings (
-            project_id, title, severity, cwe, cvss, category, status, environment,
-            affected_host, affected_url, http_method, parameter, owner,
-            description, evidence, evidence_files, impact, scenario, steps,
-            remediation, fp_checks, retest_notes, additional_remarks,
-            references_data, created_at, updated_at
-        )
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
-        RETURNING id
-        """,
-        (
-            project_id, d["title"], d["severity"], d["cwe"], d["cvss"], d["category"], d["status"], d["environment"],
-            d["affected_host"], d["affected_url"], d["http_method"], d["parameter"], d["owner"],
-            d["description"], d["evidence"], d["evidence_files"], d["impact"], d["scenario"], d["steps"],
-            d["remediation"], d["fp_checks"], d["retest_notes"], d["additional_remarks"],
-            d["references_data"], d["created_at"], d["updated_at"],
-        ),
-    )
-    record_event(
-        user_id, row["id"], project_id, actor=actor, action="created",
-        field="status", new_value=d.get("status", ""),
-        rationale=rationale,
-    )
-    return row["id"]
+    ids = create_findings(user_id, project_id, [(data, rationale)], actor=actor)
+    return ids[0] if ids else None
+
+
+def create_findings(user_id, project_id, items, actor=""):
+    """Insert many findings in ONE transaction on ONE connection.
+
+    items: [(data, rationale), ...]. Returns the new ids in order, or None when the
+    project is not the user's.
+
+    This used to be a loop of create_finding calls, each re-checking the project
+    and taking its own pooled connection for the insert and again for the audit
+    row: three round trips per finding, committed one at a time. Against a remote
+    database that grew with every finding selected, and a failure part-way left a
+    half-committed batch. Now it is all-or-nothing and the cost is roughly flat.
+    """
+    if not items:
+        return []
+    with _pool.connection() as conn:
+        with conn.transaction():
+            with conn.cursor() as cur:
+                cur.execute("SELECT id FROM projects WHERE id = %s AND user_id = %s", (project_id, user_id))
+                if not cur.fetchone():
+                    return None
+                ids, events = [], []
+                for data, rationale in items:
+                    d = normalize_finding_data(data)
+                    cur.execute(_INSERT_FINDING, _insert_params(project_id, d))
+                    fid = cur.fetchone()["id"]
+                    ids.append(fid)
+                    events.append((user_id, project_id, fid, actor or "", "created", "status", "",
+                                   _clip(d.get("status", "")), _clip(rationale)))
+                cur.executemany(_INSERT_EVENT, events)
+    return ids
 
 
 def get_findings_by_project(user_id, project_id):
@@ -450,7 +514,7 @@ def update_finding(user_id, finding_id, data: dict, actor=""):
             affected_host=%s, affected_url=%s, http_method=%s, parameter=%s, owner=%s,
             description=%s, evidence=%s, evidence_files=%s, impact=%s, scenario=%s, steps=%s,
             remediation=%s, fp_checks=%s, retest_notes=%s, additional_remarks=%s,
-            references_data=%s, created_at=%s, updated_at=%s
+            references_data=%s, instances=%s, created_at=%s, updated_at=%s
         WHERE id=%s
         """,
         (
@@ -458,7 +522,7 @@ def update_finding(user_id, finding_id, data: dict, actor=""):
             d["affected_host"], d["affected_url"], d["http_method"], d["parameter"], d["owner"],
             d["description"], d["evidence"], d["evidence_files"], d["impact"], d["scenario"], d["steps"],
             d["remediation"], d["fp_checks"], d["retest_notes"], d["additional_remarks"],
-            d["references_data"], d["created_at"], d["updated_at"], finding_id,
+            d["references_data"], Jsonb(d["instances"]), d["created_at"], d["updated_at"], finding_id,
         ),
     )
     for field, before, after in diff_finding(existing, d):

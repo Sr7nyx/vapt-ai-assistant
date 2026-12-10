@@ -2,6 +2,8 @@
 import { ReactNode, useState } from "react";
 import Modal from "./Modal";
 import { Spinner } from "./Loading";
+import { InstanceList } from "./Instances";
+import { isMerged } from "@/lib/instances";
 
 const SEVERITIES = ["Critical", "High", "Medium", "Low", "Informational"];
 const STATUSES = ["Draft", "Open", "Confirmed", "Retest Passed", "Retest Failed", "Accepted Risk", "Closed"];
@@ -79,14 +81,27 @@ export default function FindingEditor({
             <input className="input" value={val("cvss")} onChange={(e) => set("cvss", e.target.value)} />
           </Field>
         </div>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Affected host">
-            <input className="input" value={val("affected_host")} onChange={(e) => set("affected_host", e.target.value)} />
-          </Field>
-          <Field label="Affected URL">
-            <input className="input" value={val("affected_url")} onChange={(e) => set("affected_url", e.target.value)} />
-          </Field>
-        </div>
+        {isMerged(f) ? (
+          // A merged finding's hosts and URLs are derived from its instances.
+          // Editing the joined text would drift from them, so they are shown
+          // rather than edited here.
+          <div className="grid gap-1">
+            <InstanceList f={f} />
+            <p className="text-xs text-muted">
+              Hosts and URLs come from the instances above and are not edited here. To keep instances
+              as separate findings, turn off &ldquo;Merge same issue across hosts&rdquo; before committing.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Affected host">
+              <input className="input" value={val("affected_host")} onChange={(e) => set("affected_host", e.target.value)} />
+            </Field>
+            <Field label="Affected URL">
+              <input className="input" value={val("affected_url")} onChange={(e) => set("affected_url", e.target.value)} />
+            </Field>
+          </div>
+        )}
         <Field label="Description">
           <textarea className="input min-h-24" value={val("description")} onChange={(e) => set("description", e.target.value)} />
         </Field>
