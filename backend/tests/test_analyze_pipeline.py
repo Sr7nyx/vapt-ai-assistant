@@ -142,7 +142,8 @@ def test_long_evidence_is_read_in_chunks_and_deduplicated(stub, monkeypatch):
     chunks = next(e for e in events if e["kind"] == "chunks")["chunks"]
     assert len(chunks) > 1 and meta["chunks"] == len(chunks)
     assert len(stub["extract"]) == len(chunks)
-    assert "This is part 1 of" in stub["extract"][0]
+    # Parts are read concurrently, so they may be recorded in any order.
+    assert any("This is part 1 of" in p for p in stub["extract"])
     # Every part reported the same two issues; they are kept once.
     assert len(findings) == 2
     assert len([e for e in events if e["kind"] == "chunk_done"]) == len(chunks)

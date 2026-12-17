@@ -197,7 +197,10 @@ export default function CommandPalette() {
     >
       <div className="glass w-full max-w-xl rounded-xl overflow-hidden animate-in">
         <div className="flex items-center gap-2 px-3 py-2.5 border-b border-border/60">
-          <span className="text-highlight select-none">&gt;</span>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" className="text-muted shrink-0" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
           <input
             ref={inputRef}
             value={query}
@@ -207,8 +210,8 @@ export default function CommandPalette() {
             aria-label="Command palette"
             className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted/60"
           />
-          <kbd className="text-[10px] tracking-widest text-muted border border-border rounded px-1.5 py-0.5">
-            ESC
+          <kbd className="text-[11px] text-muted border border-border rounded px-1.5 py-0.5">
+            Esc
           </kbd>
         </div>
 
@@ -223,8 +226,8 @@ export default function CommandPalette() {
             return (
               <div key={c.id}>
                 {showGroup && (
-                  <div className="px-3 pt-2 pb-1 text-[10px] tracking-widest text-muted/70">
-                    {c.group.toUpperCase()}
+                  <div className="px-3 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted/70">
+                    {c.group}
                   </div>
                 )}
                 <button
@@ -235,12 +238,13 @@ export default function CommandPalette() {
                     close();
                   }}
                   className={`w-full flex items-center gap-2 px-3 py-1.5 text-left text-sm transition-colors ${
-                    on ? "bg-highlight/10 text-highlight" : "text-text hover:bg-white/5"
+                    on ? "bg-raised text-text" : "text-text hover:bg-white/5"
                   }`}
                 >
-                  <span className={`w-2 shrink-0 ${on ? "text-highlight" : "text-transparent"}`}>
-                    &gt;
-                  </span>
+                  <span
+                    className={`w-[7px] h-[7px] shrink-0 rotate-45 border ${on ? "bg-accent border-accent" : "border-transparent"}`}
+                    aria-hidden="true"
+                  />
                   <span className="flex-1 truncate">{c.label}</span>
                   {c.hint && <span className="text-[11px] text-muted shrink-0">{c.hint}</span>}
                 </button>
@@ -249,10 +253,10 @@ export default function CommandPalette() {
           })}
         </div>
 
-        <div className="flex items-center gap-3 px-3 py-1.5 border-t border-border/60 text-[10px] tracking-widest text-muted">
-          <span>UP / DOWN to move</span>
-          <span className="text-border">|</span>
-          <span>ENTER to run</span>
+        <div className="flex items-center gap-3 px-3 py-1.5 border-t border-border/60 text-[11px] text-muted">
+          <span>Up and down to move</span>
+          <span className="text-border" aria-hidden="true">&middot;</span>
+          <span>Enter to run</span>
         </div>
       </div>
     </div>

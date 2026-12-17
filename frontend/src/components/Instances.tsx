@@ -41,8 +41,8 @@ export function InstanceList({ f }: { f: F }) {
 
   return (
     <div>
-      <p className="text-xs tracking-widest text-muted mb-2">
-        AFFECTED ASSETS &middot; {hostsOf(f).length} HOST(S), {insts.length} INSTANCES
+      <p className="text-[12px] font-medium text-muted mb-2">
+        Affected assets &middot; {hostsOf(f).length} host{hostsOf(f).length === 1 ? "" : "s"}, {insts.length} instance{insts.length === 1 ? "" : "s"}
       </p>
       <table className="w-full text-xs">
         <thead className="text-muted text-left">

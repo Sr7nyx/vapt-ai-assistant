@@ -1,13 +1,15 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSession } from "next-auth/react";
 import { api } from "@/lib/api";
 import { swr, readCache, invalidate } from "@/lib/cache";
-import { RetestCampaign, RetestCandidate } from "@/lib/types";
+import { Finding, RetestCampaign, RetestCandidate } from "@/lib/types";
 import { useProject } from "@/lib/ProjectContext";
 import { useToast } from "@/components/Toast";
-import { Section, Figure } from "@/components/Terminal";
-import { sevClass } from "@/components/Severity";
+import PageHead from "@/components/PageHead";
+import Pipeline, { PipeRow } from "@/components/analyzer/Pipeline";
+import { exhibitMap, exhibitTag, sevIndex } from "@/lib/exhibits";
+import { sevClass, sevShort } from "@/components/Severity";
 import { Skeleton } from "@/components/Loading";
 import RetestModal from "@/components/RetestModal";
 
@@ -41,6 +43,15 @@ export default function RetestPage() {
   const [loading, setLoading] = useState(false);
   const [round, setRound] = useState<number | undefined>(undefined);
   const [target, setTarget] = useState<RetestCandidate | null>(null);
+  const [findings, setFindings] = useState<Finding[]>(() => (projectId ? readCache<Finding[]>(`findings:${projectId}`) ?? [] : []));
+
+  // Exhibit numbers come from the case's findings, the same rule as everywhere.
+  useEffect(() => {
+    if (!token || !projectId) return;
+    const k = `findings:${projectId}`;
+    return swr<Finding[]>(k, () => api.listFindings(token, projectId), setFindings);
+  }, [token, projectId]);
+  const exhibits = useMemo(() => exhibitMap(findings), [findings]);
 
   // Keyed by project AND round: switching rounds must not show the previous
   // round's outcomes from cache while the right ones arrive.
@@ -73,19 +84,26 @@ export default function RetestPage() {
     });
   }, [token, projectId, round, cacheKey]);
 
+  const head = (
+    <PageHead title="Retest">
+      A round of retesting as one piece of work: what is still open, what came back, and what the client can be told.
+      Derived from each finding&rsquo;s retest history, so it cannot drift out of step with the findings.
+    </PageHead>
+  );
+
   if (!projectId) {
     return (
-      <div className="animate-in mx-auto w-full max-w-5xl grid gap-10">
-        <div className="card text-muted text-sm">
-          Select a project to see its retest rounds.
-        </div>
+      <div className="grid gap-8">
+        {head}
+        <p className="text-[14px] text-muted">Pick a project in the bar above to see its retest rounds.</p>
       </div>
     );
   }
 
   if (loading && !data) {
     return (
-      <div className="animate-in mx-auto w-full max-w-5xl">
+      <div className="grid gap-8">
+        {head}
         <Skeleton rows={5} />
       </div>
     );
@@ -113,151 +131,152 @@ export default function RetestPage() {
     }
   };
 
+  const outstanding = [...data.outstanding].sort((x, y) => sevIndex(x.severity) - sevIndex(y.severity) || x.id - y.id);
+  const tally = (k: string) => data.tested.filter((t) => t.outcome === k).length;
+  const rows: PipeRow[] = [
+    {
+      key: "covered",
+      label: "Retested",
+      state: nothingToDo ? "skipped" : data.covered === data.total ? "done" : data.covered ? "active" : "pending",
+      detail: nothingToDo ? "Nothing open to retest" : `${data.covered} of ${data.total} \u00b7 ${data.coverage_pct}% of the round`,
+      extra: !nothingToDo && (
+        <span className="block h-1 mt-2 rounded-full bg-white/5 overflow-hidden">
+          <span className="grow-x block h-full rounded-full bg-accent/70" style={{ width: `${data.coverage_pct}%` }} />
+        </span>
+      ),
+    },
+    {
+      key: "fixed",
+      label: "Fixed",
+      state: tally("Fixed") ? "done" : "pending",
+      detail: `${tally("Fixed")} \u00b7 ${d.remediation_pct}% of what was retested`,
+    },
+    {
+      key: "open",
+      label: "Still open",
+      state: tally("Open") + tally("Partially Fixed") ? "warn" : "pending",
+      detail: `${tally("Open")} open \u00b7 ${tally("Partially Fixed")} partially fixed`,
+    },
+    {
+      key: "regressed",
+      label: "Regressed",
+      state: d.regressed.length ? "failed" : "pending",
+      detail: d.regressed.length ? `${d.regressed.length} closed before, and back` : "None came back",
+    },
+    {
+      key: "accepted",
+      label: "Accepted risk",
+      state: tally("Accepted Risk") ? "done" : "pending",
+      detail: `${tally("Accepted Risk")}`,
+    },
+  ];
+
+  const tag = (id: number) => exhibitTag(exhibits.get(id));
+
   return (
-    <div className="animate-in mx-auto w-full max-w-5xl grid gap-10">
-      <Section
-        title={`Round ${data.round}`}
-        note="Derived from each finding's retest history, so it cannot drift out of step with them."
-        actions={
-          data.known_rounds.length > 1 ? (
-            <div className="flex items-center gap-1">
-              {data.known_rounds.map((r) => (
-                <button
-                  key={r.round}
-                  onClick={() => setRound(r.round)}
-                  aria-pressed={r.round === data.round}
-                  className={`rounded border px-2 py-0.5 text-[10px] tracking-widest transition-colors ${
-                    r.round === data.round
-                      ? "border-accent/70 text-accent"
-                      : "border-border text-muted hover:border-accent/50 hover:text-text"
-                  }`}
-                >
-                  R{r.round}
-                </button>
-              ))}
+    <div className="grid gap-8">
+      {head}
+      <div className="page-grid">
+        <section className="min-w-0 grid gap-8" aria-label="Retest worklist">
+          {d.regressed.length > 0 && (
+            <div className="grid gap-2">
+              <h2 className="text-[15px] font-semibold text-danger">Regressed</h2>
+              <p className="text-[13px] text-muted">Previously closed, and back. This matters more than a finding that was never fixed.</p>
+              <ul className="bench divide-y divide-border/60">
+                {d.regressed.map((r) => (
+                  <li key={r.id} className="flex items-center gap-3 px-3 py-2.5">
+                    <span className="exhibit">{tag(r.id)}</span>
+                    <span className={`${sevClass(r.severity)} uppercase tracking-[0.04em] text-[11px] w-16 shrink-0`}>{sevShort(r.severity)}</span>
+                    <span className="flex-1 min-w-0 truncate text-[14px]">{r.title}</span>
+                    <span className="text-[12px] text-muted shrink-0">{r.date}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
-          ) : undefined
-        }
-      >
-        {nothingToDo ? (
-          <p className="measure text-sm text-muted">
-            Nothing to retest. Every finding in this project is closed, or none has been
-            committed yet.
+          )}
+
+          {nothingToDo ? (
+            <p className="text-[14px] text-muted">Nothing to retest. Every finding in this project is closed, or none has been committed yet.</p>
+          ) : outstanding.length > 0 ? (
+            <div className="grid gap-2">
+              <div className="flex items-baseline gap-3">
+                <h2 className="text-[15px] font-semibold">Still to retest</h2>
+                <span className="text-[13px] text-muted">{outstanding.length} open in this round, worst first.</span>
+              </div>
+              <ul className="bench divide-y divide-border/60">
+                {outstanding.map((c) => (
+                  <li key={c.id} className="flex items-center gap-3 px-3 py-2.5 min-w-0">
+                    <span className="exhibit">{tag(c.id)}</span>
+                    <span className={`${sevClass(c.severity)} uppercase tracking-[0.04em] text-[11px] w-16 shrink-0 hidden sm:inline`}>{sevShort(c.severity)}</span>
+                    <span className="flex-1 min-w-0">
+                      <span className="block truncate text-[14px]">{c.title}</span>
+                      {c.affected_url && (
+                        <span className="block truncate font-mono text-[11px] text-muted" translate="no">{c.affected_url}</span>
+                      )}
+                    </span>
+                    <span className="text-[12px] text-muted shrink-0 hidden md:inline">{c.status}</span>
+                    <button className="btn-sm shrink-0" onClick={() => setTarget(c)} aria-label={`Record outcome for ${c.title}`}>
+                      <span className="hidden sm:inline">Record outcome</span>
+                      <span className="sm:hidden">Record</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <p className="text-[14px] text-accent">Every finding in this round has an outcome recorded.</p>
+          )}
+
+          {data.tested.length > 0 && (
+            <div className="grid gap-2">
+              <h2 className="text-[15px] font-semibold">Recorded this round</h2>
+              <ul className="bench divide-y divide-border/60">
+                {data.tested.map((t) => (
+                  <li key={t.id} className="flex items-center gap-3 px-3 py-2.5 min-w-0">
+                    <span className="exhibit">{tag(t.id)}</span>
+                    <span className="flex-1 min-w-0 truncate text-[14px]">{t.title}</span>
+                    <span className="text-[12px] text-muted shrink-0 hidden md:inline">
+                      {t.date}
+                      {t.retester ? ` \u00b7 ${t.retester}` : ""}
+                    </span>
+                    <span className={`verdict-stamp ${OUTCOME_TONE[t.outcome] || "text-muted"}`}>{t.outcome}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
+
+        <aside className="side-panel grid gap-6 min-w-0">
+          <Pipeline
+            title={`Round ${data.round}`}
+            clock={false}
+            rows={rows}
+            active={null}
+            elapsed={0}
+            log={[]}
+            done
+            failed={false}
+            aside={
+              data.known_rounds.length > 1 ? (
+                <div className="flex items-center gap-1">
+                  {data.known_rounds.map((r) => (
+                    <button key={r.round} onClick={() => setRound(r.round)} aria-pressed={r.round === data.round} className={`toggle ${r.round === data.round ? "is-on" : ""}`}>
+                      R{r.round}
+                    </button>
+                  ))}
+                </div>
+              ) : undefined
+            }
+          />
+          <p className="text-[12px] text-muted">
+            Remediation is measured against what was retested in this round, not against every finding, so an incomplete
+            round is not reported as a poor remediation rate.
           </p>
-        ) : (
-          <div className="grid gap-5">
-            <div className="flex flex-wrap gap-x-10 gap-y-3">
-              <Figure label="Covered" value={`${data.covered}/${data.total}`} tone="accent" />
-              <Figure label="Coverage" value={`${data.coverage_pct}%`} />
-              <Figure
-                label="Remediated"
-                value={`${d.remediation_pct}%`}
-                tone={d.remediation_pct >= 60 ? "accent" : "warn"}
-              />
-              <Figure
-                label="Regressed"
-                value={d.regressed.length}
-                tone={d.regressed.length ? "danger" : undefined}
-              />
-            </div>
+        </aside>
+      </div>
 
-            <div>
-              <span className="block h-1.5 rounded-full bg-white/5 overflow-hidden">
-                <span
-                  className="grow-x block h-full rounded-full bg-accent/70"
-                  style={{ width: `${data.coverage_pct}%` }}
-                />
-              </span>
-              <p className="text-xs text-muted mt-1.5 measure">
-                Remediation is measured against what was retested in this round, not against every
-                finding, so an incomplete round is not reported as a poor remediation rate.
-              </p>
-            </div>
-          </div>
-        )}
-      </Section>
-
-      {d.regressed.length > 0 && (
-        <Section
-          title="Regressed"
-          note="Previously closed, and back. This matters more than a finding that was never fixed."
-        >
-          <ul className="grid gap-1.5">
-            {d.regressed.map((r) => (
-              <li key={r.id} className="flex items-baseline gap-3 text-sm">
-                <span className={sevClass(r.severity)}>[{r.severity}]</span>
-                <span className="flex-1 min-w-0 truncate">{r.title}</span>
-                <span className="text-xs text-muted shrink-0">{r.date}</span>
-              </li>
-            ))}
-          </ul>
-        </Section>
-      )}
-
-      {data.outstanding.length > 0 && (
-        <Section
-          title="Still to retest"
-          note={`${data.outstanding.length} open in this round.`}
-        >
-          <ul className="grid gap-0">
-            {data.outstanding.map((c) => (
-              <li
-                key={c.id}
-                className="flex items-center gap-3 py-2 border-b border-border/40 last:border-0"
-              >
-                <span className={`${sevClass(c.severity)} shrink-0`}>[{c.severity}]</span>
-                <span className="flex-1 min-w-0">
-                  <span className="block truncate text-sm">{c.title}</span>
-                  {c.affected_url && (
-                    <span className="block truncate text-xs text-accent/70">{c.affected_url}</span>
-                  )}
-                </span>
-                <span className="text-xs text-muted shrink-0 hidden sm:inline">{c.status}</span>
-                <button className="btn-sm shrink-0" onClick={() => setTarget(c)}>
-                  Record outcome
-                </button>
-              </li>
-            ))}
-          </ul>
-        </Section>
-      )}
-
-      {data.tested.length > 0 && (
-        <Section title="Recorded this round">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left text-muted border-b border-border">
-                <th className="font-normal text-[10px] tracking-widest pb-1.5">SEVERITY</th>
-                <th className="font-normal text-[10px] tracking-widest pb-1.5">FINDING</th>
-                <th className="font-normal text-[10px] tracking-widest pb-1.5">OUTCOME</th>
-                <th className="font-normal text-[10px] tracking-widest pb-1.5">WHEN</th>
-                <th className="font-normal text-[10px] tracking-widest pb-1.5">BY</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.tested.map((t) => (
-                <tr key={t.id} className="border-b border-border/40 last:border-0">
-                  <td className="py-1.5 pr-3">
-                    <span className={sevClass(t.severity)}>{t.severity}</span>
-                  </td>
-                  <td className="py-1.5 pr-3 max-w-xs truncate">{t.title}</td>
-                  <td className={`py-1.5 pr-3 ${OUTCOME_TONE[t.outcome] || ""}`}>{t.outcome}</td>
-                  <td className="py-1.5 pr-3 text-muted whitespace-nowrap">{t.date}</td>
-                  <td className="py-1.5 text-muted">{t.retester}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Section>
-      )}
-
-      {target && (
-        <RetestModal
-          title={target.title}
-          onSubmit={record}
-          onClose={() => setTarget(null)}
-        />
-      )}
+      {target && <RetestModal title={target.title} onSubmit={record} onClose={() => setTarget(null)} />}
     </div>
   );
 }

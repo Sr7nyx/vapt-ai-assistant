@@ -31,6 +31,10 @@ import { motionReduced } from "@/lib/motion";
  */
 
 export type PrintFocus = "verify" | "challenge" | "report" | null;
+/** A circled ridge ending: one finding. */
+export type PrintMark = { n: string; title: string; out?: boolean };
+/** Where the loupe is held: a mark by index, or the whole print. */
+export type PrintHold = number | "all" | null;
 
 const W = 400;
 const H = 480;
@@ -56,12 +60,17 @@ const EVIDENCE = [
   "Vary: Origin",
 ];
 
-type Minutia = { n: string; at: [number, number]; title: string; out?: boolean };
-// Where the three findings sit; each snaps to the nearest real ridge ending.
-const MINUTIAE: Minutia[] = [
-  { n: "01", at: [150, 272], title: "Server version disclosed" },
-  { n: "02", at: [262, 186], title: "Cookie lacks HttpOnly" },
-  { n: "03", at: [236, 336], title: "CSP missing", out: true },
+// Where the (up to three) findings sit; each snaps to the nearest real ridge
+// ending. The default marks are the sign-in page's synthetic ones.
+const SPOTS: [number, number][] = [
+  [150, 272],
+  [262, 186],
+  [236, 336],
+];
+const DEFAULT_MARKS: PrintMark[] = [
+  { n: "01", title: "Server version disclosed" },
+  { n: "02", title: "Cookie lacks HttpOnly" },
+  { n: "03", title: "CSP missing", out: true },
 ];
 const FOCUS_TO: Record<Exclude<PrintFocus, null>, number | "all"> = { verify: 0, challenge: 2, report: "all" };
 
@@ -132,7 +141,7 @@ function ridges(): Ridge[] {
   return out;
 }
 
-function evidenceFor(k: number, len: number): string {
+function evidenceFor(k: number, len: number, EVIDENCE: string[]): string {
   // Each ridge carries the evidence from a different line onward, repeated to its
   // length, so neighbouring ridges never read the same.
   const chars = Math.ceil(len / 2.6) + 20;
@@ -145,23 +154,39 @@ function evidenceFor(k: number, len: number): string {
   return s;
 }
 
-export default function LatentPrint({ focus }: { focus: PrintFocus }) {
+export default function LatentPrint({
+  focus = null,
+  hold,
+  marks = DEFAULT_MARKS,
+  evidence = EVIDENCE,
+  label,
+}: {
+  focus?: PrintFocus;
+  /** Overrides focus: hold the loupe on mark i, or open it over the whole print. */
+  hold?: PrintHold;
+  marks?: PrintMark[];
+  /** Lines set along the ridges. */
+  evidence?: string[];
+  label?: string;
+}) {
   const geo = useMemo(ridges, []);
   const svg = useRef<SVGSVGElement>(null);
   const clip = useRef<SVGCircleElement>(null);
   const mag = useRef<SVGGElement>(null);
   const ring = useRef<SVGGElement>(null);
-  const focusRef = useRef<PrintFocus>(null);
-  focusRef.current = focus;
+  const holdRef = useRef<PrintHold>(null);
+  holdRef.current = hold !== undefined ? hold : focus ? FOCUS_TO[focus] : null;
+  const marksKey = marks.map((m) => `${m.n}|${m.title}|${m.out ? 1 : 0}`).join(";");
 
   const points = useMemo(() => {
     const ends = geo.flatMap((r) => [r.start, r.end]).filter(([x, y]) => ((x - CX) / 168) ** 2 + ((y - CY - 8) / 212) ** 2 < 1);
     const used = new Set<number>();
-    return MINUTIAE.map((m) => {
+    return marks.slice(0, SPOTS.length).map((m, idx) => {
+      const at = SPOTS[idx];
       let best = 0;
       let bd = Infinity;
       ends.forEach(([x, y], i) => {
-        const d = Math.hypot(x - m.at[0], y - m.at[1]);
+        const d = Math.hypot(x - at[0], y - at[1]);
         if (d < bd && !used.has(i)) {
           bd = d;
           best = i;
@@ -170,13 +195,14 @@ export default function LatentPrint({ focus }: { focus: PrintFocus }) {
       used.add(best);
       return { ...m, x: ends[best][0], y: ends[best][1] };
     });
-  }, [geo]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [geo, marksKey]);
 
   useEffect(() => {
     const el = svg.current;
     if (!el || !clip.current || !mag.current || !ring.current) return;
     const reduced = motionReduced();
-    const lens = { x: points[0].x, y: points[0].y, r: reduced ? LENS_R : 0 };
+    const lens = { x: points[0]?.x ?? CX, y: points[0]?.y ?? CY, r: reduced ? LENS_R : 0 };
     const pointer = { x: 0, y: 0, on: false };
     const found = new Set<number>();
     let visible = true;
@@ -227,13 +253,13 @@ export default function LatentPrint({ focus }: { focus: PrintFocus }) {
     const tick = (_t: number, dt: number) => {
       if (!visible) return;
       clock += dt / 1000;
-      const f = focusRef.current;
+      const f = holdRef.current;
       let tx: number;
       let ty: number;
       let tr = LENS_R;
       let k = 0.045;
-      if (f) {
-        const to = FOCUS_TO[f];
+      if (f !== null && (f === "all" || points[f])) {
+        const to = f;
         if (to === "all") {
           tx = CX;
           ty = CY + 6;
@@ -247,7 +273,7 @@ export default function LatentPrint({ focus }: { focus: PrintFocus }) {
         tx = pointer.x;
         ty = pointer.y;
         k = 0.16;
-      } else if (reduced) {
+      } else if (reduced || !points.length) {
         tx = lens.x;
         ty = lens.y;
       } else {
@@ -303,7 +329,10 @@ export default function LatentPrint({ focus }: { focus: PrintFocus }) {
       viewBox={`0 0 ${W} ${H}`}
       className="latent-print"
       role="img"
-      aria-label="A fingerprint under a forensic loupe. Under the glass its ridges are lines of HTTP evidence; three ridge endings are circled as findings, and one of them is struck out after review."
+      aria-label={
+        label ||
+        "A fingerprint under a forensic loupe. Under the glass its ridges are lines of HTTP evidence; three ridge endings are circled as findings, and one of them is struck out after review."
+      }
     >
       <defs>
         <clipPath id="lp-tip">
@@ -349,7 +378,7 @@ export default function LatentPrint({ focus }: { focus: PrintFocus }) {
             ))}
             {geo.map((r, i) => (
               <text key={i} className="lp-text" dy="2.1">
-                <textPath href={`#lp-r${i + 1}`}>{evidenceFor(i, r.len)}</textPath>
+                <textPath href={`#lp-r${i + 1}`}>{evidenceFor(i, r.len, evidence.length ? evidence : EVIDENCE)}</textPath>
               </text>
             ))}
           </g>

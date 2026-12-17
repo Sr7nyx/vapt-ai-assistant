@@ -11,6 +11,7 @@ import { Section } from "@/components/Terminal";
 import { getMotion, setMotion, MotionSetting } from "@/lib/motion";
 import RunHistory from "@/components/RunHistory";
 import LearningPanel from "@/components/LearningPanel";
+import PageHead from "@/components/PageHead";
 
 const PRESETS = [
   { label: "Groq", url: "https://api.groq.com/openai/v1" },
@@ -105,7 +106,12 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="animate-in mx-auto w-full max-w-3xl grid gap-10">
+    <div className="grid gap-8">
+      <PageHead title="Settings">
+        Which models do the reading and the arguing, how the console moves, and what it has learned from your rulings.
+      </PageHead>
+      <div className="page-grid">
+        <div className="min-w-0 grid gap-10">
 
       <Section title="Model configuration" actions={<>          <InfoHint label="About model configuration">
             The pipeline uses two model lanes. Anything left blank falls back to the server configuration.
@@ -254,6 +260,34 @@ export default function SettingsPage() {
         </div>
       </Section>
 
+      <Section
+        title="What the system has learned"
+        actions={
+          <InfoHint label="About learning">
+            No model is trained here. This reads decisions you have already made and reports two
+            things: whether the verdict engine&rsquo;s confidence means what it claims, and which
+            finding classes you have dismissed often enough that re-reviewing them is waste.
+          </InfoHint>
+        }
+      >
+        <LearningPanel />
+      </Section>
+
+      <Section
+        title="Run history"
+        actions={
+          <InfoHint label="About run history">
+            Analyses are recorded so they survive a server restart. This is the other half of
+            that: LLM usage was already logged but could not be attributed to a particular run,
+            so there was no way to see what one cost.
+          </InfoHint>
+        }
+      >
+        <RunHistory />
+      </Section>
+        </div>
+        <aside className="side-panel grid gap-10 min-w-0">
+
       <Section title="Interface" actions={<>          <InfoHint label="About motion">
             Animations are on by default. Your operating system exposes a
             &quot;reduce motion&quot; preference, but on a managed device it is often
@@ -305,32 +339,6 @@ export default function SettingsPage() {
         </div>
       </Section>
 
-      <Section
-        title="What the system has learned"
-        actions={
-          <InfoHint label="About learning">
-            No model is trained here. This reads decisions you have already made and reports two
-            things: whether the verdict engine&rsquo;s confidence means what it claims, and which
-            finding classes you have dismissed often enough that re-reviewing them is waste.
-          </InfoHint>
-        }
-      >
-        <LearningPanel />
-      </Section>
-
-      <Section
-        title="Run history"
-        actions={
-          <InfoHint label="About run history">
-            Analyses are recorded so they survive a server restart. This is the other half of
-            that: LLM usage was already logged but could not be attributed to a particular run,
-            so there was no way to see what one cost.
-          </InfoHint>
-        }
-      >
-        <RunHistory />
-      </Section>
-
       <Section title="Account" actions={<>          <InfoHint label="Connection details">
             Signed in with Google. The ID token is verified server-side on every request and all data is
             scoped to this account.
@@ -380,7 +388,7 @@ export default function SettingsPage() {
           </InfoHint></>}>
         <div className="grid gap-3">
 
-        <dl className="grid sm:grid-cols-2 gap-x-6 gap-y-2 text-xs">
+        <dl className="grid gap-y-2 text-xs">
           <div className="flex justify-between border-b border-border/50 pb-1">
             <dt className="text-muted">License</dt>
             <dd>MIT</dd>
@@ -408,6 +416,9 @@ export default function SettingsPage() {
         <SourceFooter className="pt-2 border-t border-border/50 mt-1" />
         </div>
       </Section>
+
+        </aside>
+      </div>
     </div>
   );
 }

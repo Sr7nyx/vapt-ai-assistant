@@ -1,52 +1,67 @@
 "use client";
-import { useEffect, useState } from "react";
-import Notice from "@/components/Notice";
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
 import { useSession } from "next-auth/react";
 import { api } from "@/lib/api";
-import { Overview, UsageSummary } from "@/lib/types";
+import { Finding, Overview, Project, UsageSummary } from "@/lib/types";
 import { Skeleton } from "@/components/Loading";
-import { sevClass } from "@/components/Severity";
+import Notice from "@/components/Notice";
+import { sevClass, sevShort, sevRank } from "@/components/Severity";
 import { SeverityBar, BarList } from "@/components/Charts";
 import { swr, readCache } from "@/lib/cache";
 import { Section, Figure } from "@/components/Terminal";
-import ReactiveOrb from "@/components/ReactiveOrb";
 import AttackStrip from "@/components/AttackStrip";
+import LatentPrint, { PrintHold, PrintMark } from "@/components/LatentPrint";
 import { useProject } from "@/lib/ProjectContext";
+import { caseState, standingOf } from "@/lib/standing";
+import { exhibitMap, exhibitTag } from "@/lib/exhibits";
+import { caseNumber } from "@/components/CustodyBar";
 
 /**
- * Overview.
+ * Overview: the case board.
  *
- * Rewritten around a rule the previous version broke: show each fact once. The
- * total finding count appeared in the persistent status line, again as a large
- * metric card, again in the severity bar, and again in the severity table --
- * four renderings of one number. Showing every possible view of the data is what
- * makes a page read as generated rather than designed, and no amount of styling
- * fixes it.
+ * Everything else in the console works against the case selected in the custody
+ * bar, so this page is that case's board rather than an account-wide dashboard.
+ * It answers, in order: which case this is, where it stands in one sentence, the
+ * one thing to do next, and then where the risk sits.
  *
- * So the metric cards are gone: the status line above already carries projects,
- * findings, critical/high, flagged and tokens, and it is on every page. What is
- * left here is what the status line cannot show -- distributions, coverage, and
- * where the risk actually sits.
+ * The case's print sits beside it. The same latent print as the sign-in page, but
+ * drawn from this case: its three worst findings are the circled ridge endings,
+ * its ridges carry this case's own evidence, and pointing at a finding below puts
+ * the loupe on it.
+ *
+ * Each fact is still shown once: the custody bar carries the counts on every page,
+ * so this page does not repeat them as metric cards.
  */
 
 type Row = { label: string; count: number };
 
-export default function Dashboard() {
+const STANDING_ORDER = ["Confirmed", "Likely Valid", "Need Review", "Needs More Evidence", "Contradicted", "False Positive"];
+const STANDING_TONE: Record<string, string> = {
+  Confirmed: "bg-accent",
+  "Likely Valid": "bg-accent/55",
+  "Need Review": "bg-warn/80",
+  "Needs More Evidence": "bg-warn/45",
+  Contradicted: "bg-danger",
+  "False Positive": "bg-danger/55",
+};
+
+export default function CaseBoard() {
   const { data: session } = useSession();
   const token = session?.id_token;
-  const [data, setData] = useState<Overview | null>(() => readCache<Overview>("overview") ?? null);
-  const [loading, setLoading] = useState(() => !readCache<Overview>("overview"));
   const { projectId } = useProject();
+  const key = `overview:${projectId ?? "all"}`;
+  const [data, setData] = useState<Overview | null>(() => readCache<Overview>(key) ?? null);
+  const [findings, setFindings] = useState<Finding[] | null>(() => (projectId ? readCache<Finding[]>(`findings:${projectId}`) ?? null : null));
+  const [projects, setProjects] = useState<Project[]>(() => readCache<Project[]>("projects") ?? []);
   const [usageWindow, setUsageWindow] = useState("all");
   const [usage, setUsage] = useState<UsageSummary | null>(null);
+  const [hold, setHold] = useState<PrintHold>(null);
 
   useEffect(() => {
     if (!token) return;
     let alive = true;
-    api
-      .usage(token, usageWindow)
-      .then((r) => alive && setUsage(r))
-      .catch(() => {});
+    api.usage(token, usageWindow).then((r) => alive && setUsage(r)).catch(() => {});
     return () => {
       alive = false;
     };
@@ -54,13 +69,73 @@ export default function Dashboard() {
 
   useEffect(() => {
     if (!token) return;
-    return swr<Overview>("overview", () => api.overview(token), (value) => {
-      setData(value);
-      setLoading(false);
-    });
+    setData(readCache<Overview>(key) ?? null);
+    return swr<Overview>(key, () => api.overview(token, projectId), setData);
+  }, [token, key, projectId]);
+
+  useEffect(() => {
+    if (!token) return;
+    return swr<Project[]>("projects", () => api.listProjects(token), setProjects);
   }, [token]);
 
-  if (loading || !data) {
+  useEffect(() => {
+    if (!token || !projectId) {
+      setFindings(null);
+      return;
+    }
+    const k = `findings:${projectId}`;
+    setFindings(readCache<Finding[]>(k) ?? null);
+    return swr<Finding[]>(k, () => api.listFindings(token, projectId), setFindings);
+  }, [token, projectId]);
+
+  const project = projects.find((p) => p.id === projectId) || null;
+  const list = useMemo(() => findings || [], [findings]);
+  const state = useMemo(() => caseState(list), [list]);
+  const exhibits = useMemo(() => exhibitMap(list), [list]);
+
+  // Worst first: severity, then risk priority, then the order they were logged.
+  const worst = useMemo(
+    () =>
+      [...list]
+        .filter((f) => standingOf(f) !== "False Positive")
+        .sort((a, b) => sevRank(a.severity) - sevRank(b.severity) || a.id - b.id)
+        .slice(0, 6),
+    [list]
+  );
+
+  // The print's marks: the three worst; a finding the evidence contradicts is struck.
+  const marks: PrintMark[] | undefined = useMemo(() => {
+    if (!worst.length) return undefined;
+    return worst.slice(0, 3).map((f) => ({
+      n: exhibitTag(exhibits.get(f.id)),
+      title: String(f.title || "").slice(0, 30),
+      out: standingOf(f) === "Contradicted",
+    }));
+  }, [worst, exhibits]);
+
+  // The ridges carry this case's own evidence: the first lines of what was quoted.
+  const evidence = useMemo(() => {
+    const lines: string[] = [];
+    for (const f of list) {
+      for (const l of String(f.evidence || "").split("\n")) {
+        const t = l.trim();
+        if (t.length > 6) lines.push(t.slice(0, 90));
+        if (lines.length > 60) break;
+      }
+      if (f.affected_url) lines.push(String(f.affected_url));
+    }
+    return Array.from(new Set(lines)).slice(0, 40);
+  }, [list]);
+
+  const standings = useMemo(() => {
+    const c: Record<string, number> = {};
+    for (const f of list) c[standingOf(f)] = (c[standingOf(f)] || 0) + 1;
+    const known = STANDING_ORDER.filter((s) => c[s]).map((s) => ({ label: s, count: c[s] }));
+    const other = Object.entries(c).filter(([s]) => !STANDING_ORDER.includes(s)).map(([label, count]) => ({ label, count }));
+    return [...known, ...other];
+  }, [list]);
+
+  if (!data && (!projectId || !findings)) {
     return (
       <div className="animate-in grid gap-9">
         <Skeleton rows={6} />
@@ -68,136 +143,184 @@ export default function Dashboard() {
     );
   }
 
-  const u = usage ?? data.usage;
-  const risk = data.risk_priorities || {};
-  const mapped = data.owasp_coverage.filter((r) => r.label !== "Unmapped (assign manually)");
-  const unmapped = data.owasp_coverage.find((r) => r.label === "Unmapped (assign manually)");
+  const u = usage ?? data?.usage;
+  const risk = data?.risk_priorities || {};
+  const mapped = (data?.owasp_coverage || []).filter((r) => r.label !== "Unmapped (assign manually)");
+  const unmapped = (data?.owasp_coverage || []).find((r) => r.label === "Unmapped (assign manually)");
+  const waiting = state.total - state.adjudicated;
+
+  // The next thing to do, in the order the custody line runs.
+  const next: { href: string; label: string; primary?: boolean }[] = !projectId
+    ? [
+        { href: "/projects", label: "Open a project", primary: true },
+        { href: "/analyzer", label: "Try the Analyzer" },
+      ]
+    : state.total === 0
+    ? [
+        { href: "/analyzer", label: "Examine evidence", primary: true },
+        { href: "/import", label: "Import scanner output" },
+      ]
+    : waiting > 0
+    ? [
+        { href: "/findings", label: `Review ${waiting} waiting`, primary: true },
+        { href: "/import", label: "Import more" },
+      ]
+    : [
+        { href: "/reports", label: "Issue the report", primary: true },
+        { href: "/retest", label: "Plan a retest" },
+      ];
+
+  const sentence = !projectId
+    ? "No case is open. Pick one in the bar above, or open a new one; every page works against the case selected there."
+    : state.total === 0
+    ? "Nothing on the bench yet. Paste evidence into the Analyzer or bring in a scanner report to log the first exhibits."
+    : `${state.total} finding${state.total === 1 ? "" : "s"} on the bench. ${
+        state.adjudicated === state.total ? "All adjudicated" : `${state.adjudicated} adjudicated, ${waiting} waiting for review`
+      }${state.critHigh ? `; ${state.critHigh} critical or high` : ""}${state.flagged ? `; ${state.flagged} carry verification flags` : ""}.`;
 
   return (
-    <div className="animate-in grid gap-9">
-      {/* THE ORB RAIL. Its own column rather than a slot inside one section, so it
-          is present the whole way down the page and does not take horizontal room
-          from the figures. Sticky, because a decoration that scrolls away has
-          nothing to say about the section you have scrolled to.
+    <div className="animate-in grid gap-10">
+      {/* The case, and its print. */}
+      <section className="grid lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_350px] gap-x-12 gap-y-8 items-start">
+        <div className="grid gap-5 min-w-0 lg:pt-6">
+          <div className="flex items-center gap-3 flex-wrap">
+            <span className="case-no !h-7 !text-[15px] !px-2.5">{caseNumber(projectId)}</span>
+            {project?.client && <span className="text-[13px] text-muted">{project.client}</span>}
+            {project?.scope && (
+              <span className="font-mono text-[12px] text-muted truncate max-w-full" translate="no">
+                {project.scope}
+              </span>
+            )}
+          </div>
+          <h1 className="text-[34px] sm:text-[44px] font-bold leading-[1.02] tracking-[-0.03em] max-w-[18ch]" style={{ fontStretch: "104%" }}>
+            {project?.name || "No case open"}
+          </h1>
+          <p className="text-[16px] text-text/85 max-w-[60ch] leading-relaxed">{sentence}</p>
+          <div className="flex flex-wrap gap-2.5">
+            {next.map((n) => (
+              <Link key={n.href} href={n.href} className={n.primary ? "btn h-10" : "btn-sm h-10 px-4"}>
+                {n.label}
+              </Link>
+            ))}
+          </div>
+          {(data?.qa_flags ?? 0) > 0 && (
+            <Notice className="measure">
+              {data!.qa_flags} finding{data!.qa_flags === 1 ? "" : "s"} carry verification flags &mdash; unverified
+              evidence, severity disagreement, or prompt injection. Review before reporting.
+            </Notice>
+          )}
+        </div>
+        <div className="w-full max-w-[300px] sm:max-w-[350px] mx-auto lg:mx-0">
+          <LatentPrint
+            hold={hold}
+            marks={marks}
+            evidence={evidence.length >= 4 ? evidence : undefined}
+            label={
+              marks
+                ? `This case as a print: its three worst findings are circled (${marks.map((m) => m.title).join("; ")}); under the loupe its ridges are its own evidence.`
+                : undefined
+            }
+          />
+          <p className="mt-1 text-[12px] text-muted text-center lg:text-left">
+            {marks ? "This case's print: its worst findings circled, its own evidence under the glass." : "A synthetic print until the case has findings."}
+          </p>
+        </div>
+      </section>
 
-          Untouched otherwise: same component, same props, no styling changes. */}
-        {/* 1. WHERE TO START.
+      {/* Where to start. */}
+      <div className="grid xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] gap-x-14 gap-y-10 items-start">
+        {projectId && worst.length > 0 && (
+          <Section title="Worst first" note="Point at one to put the loupe on it.">
+            <ul className="grid divide-y divide-border/60" onMouseLeave={() => setHold(null)}>
+              {worst.map((f, i) => (
+                <li key={f.id}>
+                  <Link
+                    href={`/findings?f=${f.id}`}
+                    className="flex items-center gap-3 py-2.5 px-1 rounded hover:bg-white/[0.025] transition-colors duration-150 min-w-0"
+                    onMouseEnter={() => setHold(i < 3 ? i : null)}
+                    onFocus={() => setHold(i < 3 ? i : null)}
+                    onBlur={() => setHold(null)}
+                  >
+                    <span className="exhibit">{exhibitTag(exhibits.get(f.id))}</span>
+                    <span className={`${sevClass(f.severity)} uppercase tracking-[0.04em] text-[11px] w-16 shrink-0`}>{sevShort(f.severity)}</span>
+                    <span className="min-w-0 flex-1 truncate text-[14px]">{f.title}</span>
+                    <span className="text-[12px] text-muted shrink-0 hidden sm:inline">{standingOf(f)}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )}
 
-            Risk priority leads, with severity beside it. Severity answers "how bad";
-            risk priority answers "what next", because it blends CVSS with exploit
-            probability, KEV and environment. Pairing them is the point: the two
-            differing is the interesting fact, and two sections apart nobody notices
-            that five Criticals produced no Urgents. */}
-      {/* The orb sits beside the lead section, exactly as before: static, decorative,
-          aria-hidden inside the component, and hidden below lg where there is no
-          room for it. Unchanged from the previous layout. */}
-      <div className="grid md:grid-cols-[minmax(0,1fr)_auto] gap-6 items-start">
-        <Section
-          title="Where to start"
-          note="Risk blends CVSS with exploit probability and environment. Severity is the raw rating."
-        >
-          <div className="grid gap-5">
-            {/* No box. A border around two adjacent things is the least useful thing
-                a border can do, and every other section on this page separates with
-                a rule. The divider between the halves does the same job with a
-                hairline, which is what actually carries the pairing. */}
-            <div className="grid md:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] gap-x-12 gap-y-7 md:items-stretch">
-              <div>
-                <div className="text-[10px] tracking-widest text-muted mb-3">RISK PRIORITY</div>
-                <div className="flex flex-wrap gap-x-9 gap-y-3">
-                  <Figure label="Urgent" value={risk.Urgent ?? 0} tone="danger" />
-                  <Figure label="High" value={risk.High ?? 0} tone="high" />
-                  <Figure label="Moderate" value={risk.Moderate ?? 0} tone="warn" />
-                  <Figure label="Low" value={risk.Low ?? 0} />
+        <Section title="Where the risk sits" note="Risk blends CVSS with exploit probability and environment. Severity is the raw rating.">
+          <div className="grid gap-7">
+            <div className="flex flex-wrap gap-x-9 gap-y-3">
+              <Figure label="Urgent" value={risk.Urgent ?? 0} tone="danger" />
+              <Figure label="High" value={risk.High ?? 0} tone="high" />
+              <Figure label="Moderate" value={risk.Moderate ?? 0} tone="warn" />
+              <Figure label="Low" value={risk.Low ?? 0} />
+            </div>
+            <SeverityBar rows={data?.by_severity || []} />
+            {standings.length > 0 && (
+              <div className="grid gap-2">
+                <div className="text-[12px] text-muted">Standing</div>
+                <div className="flex h-2 rounded-full overflow-hidden bg-white/5" role="img" aria-label={standings.map((s) => `${s.count} ${s.label}`).join(", ")}>
+                  {standings.map((s) => (
+                    <span key={s.label} className={`${STANDING_TONE[s.label] || "bg-muted/50"} grow-x`} style={{ width: `${(s.count / state.total) * 100}%` }} />
+                  ))}
+                </div>
+                <div className="flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-muted">
+                  {standings.map((s) => (
+                    <span key={s.label} className="flex items-center gap-1.5">
+                      <span className={`w-2 h-2 rounded-sm ${STANDING_TONE[s.label] || "bg-muted/50"}`} aria-hidden="true" />
+                      {s.label} <span className="text-text tabular-nums">{s.count}</span>
+                    </span>
+                  ))}
                 </div>
               </div>
-              <div className="md:border-l md:border-border/70 md:pl-12">
-                <div className="text-[10px] tracking-widest text-muted mb-3">SEVERITY</div>
-                <SeverityBar rows={data.by_severity} />
-              </div>
-            </div>
-
-            {/* Directly under the lead, not three sections down: flagged findings are
-                what should stop a report going out. */}
-            {data.qa_flags > 0 && (
-              <Notice className="measure">
-                {data.qa_flags} finding{data.qa_flags === 1 ? "" : "s"} carry verification flags
-                &mdash; unverified evidence, severity disagreement, or prompt injection. Review
-                before reporting.
-              </Notice>
             )}
           </div>
         </Section>
-        <div
-          className="hidden lg:block w-52 shrink-0 mt-2"
-          style={{
-            filter:
-              "brightness(1.4) saturate(1.15) drop-shadow(0 0 14px rgba(126, 231, 135, 0.28))",
-          }}
-        >
-          <ReactiveOrb showLabels={false} />
-        </div>
       </div>
 
-      {/* 2. THE SAME SET, THREE WAYS. */}
-        <Section title="Breakdown">
-          <div className="flex flex-wrap gap-x-14 gap-y-8">
-            <Table col="Status" rows={data.by_status} />
-            <Table col="Severity" rows={data.by_severity} colorSeverity />
-            <Table col="Category" rows={data.by_category} />
-          </div>
-        </Section>
+      <Section title="Breakdown" note={projectId ? "This case. Severity is shown above." : "Every case in the account. Severity is shown above."}>
+        <div className="flex flex-wrap gap-x-14 gap-y-8">
+          <Table col="Status" rows={data?.by_status || []} />
+          <Table col="Category" rows={data?.by_category || []} />
+        </div>
+      </Section>
 
-        {/* 3. FRAMEWORK COVERAGE. OWASP and ATT&CK answer the same kind of question,
-            so they belong in one glance rather than as two unrelated sections. */}
-        <Section
-          title="Framework coverage"
-          note="Indicative mapping. Findings with no reliable signal stay unmapped rather than guessed."
-        >
-          <div className="grid xl:grid-cols-2 gap-x-14 gap-y-8 items-start">
-            <div className="min-w-0">
-              <div className="text-[10px] tracking-widest text-muted mb-3">OWASP TOP 10:2025</div>
-              <BarList rows={mapped} />
-              {unmapped && (
-                <p className="measure text-xs text-muted mt-3">
-                  <span className="text-text">{unmapped.count}</span> finding
-                  {unmapped.count === 1 ? "" : "s"} could not be mapped from the available signal
-                  and are left for manual assignment. A guessed framework category is worse than an
-                  absent one, because it looks authoritative in a report.
-                </p>
-              )}
-            </div>
-            <div className="min-w-0">
-              <div className="text-[10px] tracking-widest text-muted mb-3">
-                MITRE ATT&amp;CK &mdash; BY TACTIC
-              </div>
-              <AttackStrip projectId={projectId} />
-            </div>
+      <Section title="Framework coverage" note="Indicative mapping. Findings with no reliable signal stay unmapped rather than guessed.">
+        <div className="grid xl:grid-cols-2 gap-x-14 gap-y-8 items-start">
+          <div className="min-w-0">
+            <div className="text-[12px] text-muted mb-3">OWASP Top 10:2025</div>
+            <BarList rows={mapped} />
+            {unmapped && (
+              <p className="measure text-[12px] text-muted mt-3">
+                <span className="text-text">{unmapped.count}</span> finding{unmapped.count === 1 ? "" : "s"} could not be mapped
+                from the available signal and are left for manual assignment. A guessed category is worse than an absent one,
+                because it looks authoritative in a report.
+              </p>
+            )}
           </div>
-        </Section>
+          <div className="min-w-0">
+            <div className="text-[12px] text-muted mb-3">MITRE ATT&amp;CK, by tactic</div>
+            <AttackStrip projectId={projectId} />
+          </div>
+        </div>
+      </Section>
 
-        {/* 4. OPERATIONAL, NOT POSTURE. Cost belongs last: mixing it into the same
-            flow implies it is comparable to the risk figures above. */}
+      {u && (
         <Section
-          title="LLM usage"
+          title="Model usage"
+          note="The account's, across every case."
           actions={
-            <div className="flex items-center gap-1">
-              {([["1h", "1H"], ["24h", "24H"], ["7d", "7D"], ["30d", "30D"], ["all", "ALL"]] as const).map(
-                ([key, label]) => (
-                  <button
-                    key={key}
-                    onClick={() => setUsageWindow(key)}
-                    aria-pressed={usageWindow === key}
-                    className={`rounded border px-2 py-0.5 text-[10px] tracking-widest transition-colors ${
-                      usageWindow === key
-                        ? "border-accent/70 text-accent"
-                        : "border-border text-muted hover:border-accent/50 hover:text-text"
-                    }`}
-                  >
-                    {label}
-                  </button>
-                )
-              )}
+            <div className="flex items-center gap-1.5">
+              {([["1h", "1 h"], ["24h", "24 h"], ["7d", "7 d"], ["30d", "30 d"], ["all", "All"]] as const).map(([k, label]) => (
+                <button key={k} onClick={() => setUsageWindow(k)} aria-pressed={usageWindow === k} className={`toggle ${usageWindow === k ? "is-on" : ""}`}>
+                  {label}
+                </button>
+              ))}
             </div>
           }
         >
@@ -207,74 +330,56 @@ export default function Dashboard() {
             <Figure label="Prompt" value={u.prompt_tokens} />
             <Figure label="Completion" value={u.completion_tokens} />
           </div>
-
-        {u.by_model?.length > 0 && (
-          <table className="w-full text-sm max-w-xl">
-            <thead className="text-muted text-left border-b border-border">
-              <tr>
-                <th className="font-normal text-xs pb-1.5">Model</th>
-                <th className="font-normal text-xs pb-1.5 text-right">Calls</th>
-                <th className="font-normal text-xs pb-1.5 text-right">Tokens</th>
-              </tr>
-            </thead>
-            <tbody>
-              {u.by_model.map((m) => (
-                <tr key={m.model} className="border-b border-border/40 last:border-0">
-                  <td className="py-1.5 font-mono text-xs">{m.model}</td>
-                  <td className="py-1.5 text-right tabular-nums">{m.calls}</td>
-                  <td className="py-1.5 text-right tabular-nums">{m.total_tokens.toLocaleString()}</td>
+          {u.by_model?.length > 0 && (
+            <table className="w-full text-[13px] max-w-xl">
+              <thead className="text-muted text-left border-b border-border">
+                <tr>
+                  <th className="font-normal text-[12px] pb-1.5">Model</th>
+                  <th className="font-normal text-[12px] pb-1.5 text-right">Calls</th>
+                  <th className="font-normal text-[12px] pb-1.5 text-right">Tokens</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </Section>
+              </thead>
+              <tbody>
+                {u.by_model.map((m) => (
+                  <tr key={m.model} className="border-b border-border/40 last:border-0">
+                    <td className="py-1.5 font-mono text-[12px]" translate="no">{m.model}</td>
+                    <td className="py-1.5 text-right tabular-nums">{m.calls}</td>
+                    <td className="py-1.5 text-right tabular-nums">{m.total_tokens.toLocaleString()}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Section>
+      )}
     </div>
   );
 }
 
-/** Rows and counts, ruled rather than boxed. */
-function Table({
-  col,
-  rows,
-  colorSeverity,
-}: {
-  col: string;
-  rows: Row[];
-  colorSeverity?: boolean;
-}) {
-  // Category labels are full sentences ("Web Application/API Vulnerability");
-  // status and severity are single words. Sizing them identically would either
-  // wrap the long one or strand the short ones.
+/** Rows and counts, ruled rather than boxed, with the share drawn in the row. */
+function Table({ col, rows, colorSeverity }: { col: string; rows: Row[]; colorSeverity?: boolean }) {
   const width = col === "Category" ? "min-w-[22rem]" : "min-w-[15rem]";
   if (rows.length === 0) {
     return (
       <div className={width}>
-        <div className="text-[10px] tracking-widest text-muted mb-2">{col.toUpperCase()}</div>
-        <p className="text-xs text-muted">Nothing yet.</p>
+        <div className="text-[12px] text-muted mb-2">{col}</div>
+        <p className="text-[12px] text-muted">Nothing yet.</p>
       </div>
     );
   }
   const total = rows.reduce((sum, r) => sum + r.count, 0) || 1;
   return (
-    <div>
-      <div className="text-[10px] tracking-widest text-muted mb-2">{col.toUpperCase()}</div>
-      <table className={`w-full max-w-sm text-sm ${width}`}>
+    <div className="min-w-0 max-w-full">
+      <div className="text-[12px] text-muted mb-2">{col}</div>
+      <table className={`w-full max-w-sm text-[13px] ${width}`}>
         <tbody>
           {rows.map((r) => (
             <tr key={r.label} className="border-b border-border/40 last:border-0">
-              <td className="py-1.5 pr-2">
-                {colorSeverity ? <span className={sevClass(r.label)}>{r.label}</span> : r.label}
-              </td>
+              <td className="py-1.5 pr-2">{colorSeverity ? <span className={sevClass(r.label)}>{r.label}</span> : r.label}</td>
               <td className="py-1.5 text-right tabular-nums w-12">{r.count}</td>
-              {/* A share bar in the row itself, so proportion is legible without a
-                  second chart repeating the same numbers elsewhere. */}
               <td className="py-1.5 w-16 pl-3">
                 <span className="block h-1 rounded-full bg-white/5 overflow-hidden">
-                  <span
-                    className="grow-x block h-full rounded-full bg-accent/50"
-                    style={{ width: `${(r.count / total) * 100}%` }}
-                  />
+                  <span className="grow-x block h-full rounded-full bg-bone/55" style={{ width: `${(r.count / total) * 100}%` }} />
                 </span>
               </td>
             </tr>

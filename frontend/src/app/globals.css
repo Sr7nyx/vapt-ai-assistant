@@ -648,7 +648,10 @@ html[data-motion="reduced"] .reading-zone::after { animation: none; display: non
   .bag-add { @apply text-muted border-dashed hover:text-text transition-colors duration-150; }
   .bag-add:hover:not(:disabled) { border-color: rgba(var(--phosphor), 0.6); }
 
-  .analyzer-side { @apply xl:sticky; top: calc(var(--custody-pin) + 1.25rem); }
+  .analyzer-side, .side-panel { @apply xl:sticky; top: calc(var(--custody-pin) + 1.25rem); }
+  /* The workspace layout every bench page shares: the material, and beside it
+     the panel that acts on it. */
+  .page-grid { @apply grid xl:grid-cols-[minmax(0,1fr)_360px] gap-8 items-start; }
 
   .lens-grid { @apply grid grid-cols-2 gap-1.5; }
   .lens {
@@ -689,6 +692,8 @@ html[data-motion="reduced"] .reading-zone::after { animation: none; display: non
   }
   .pipe-stage.is-done .pipe-node { background: rgb(var(--phosphor)); border-color: rgb(var(--phosphor)); }
   .pipe-stage.is-failed .pipe-node { background: #f2565c; border-color: #f2565c; }
+  .pipe-stage.is-warn .pipe-node { background: #ebbd4a; border-color: #ebbd4a; }
+  .pipe-stage.is-warn .pipe-name, .pipe-stage.is-failed .pipe-name { @apply text-text; }
   .pipe-stage.is-active .pipe-node { opacity: 0; }
   .pipe-stage.is-skipped { opacity: 0.45; }
   .pipe-name { @apply text-[14px] font-medium text-muted; }
@@ -873,7 +878,9 @@ html[data-motion="reduced"] .reading-zone::after { animation: none; display: non
     animation: fadeIn 0.15s ease-out;
   }
   .modal-panel {
-    @apply glass rounded-lg p-5 w-full max-w-2xl;
+    @apply glass rounded-lg p-5 w-full max-w-2xl overflow-y-auto;
+    /* A tall form scrolls inside the panel rather than past the top of the screen. */
+    max-height: calc(100dvh - 2rem);
     overscroll-behavior: contain;
     animation: modalIn 0.22s var(--ease-out);
   }

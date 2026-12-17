@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { gsap, INSTRUMENT } from "@/lib/gsap";
 import { motionReduced } from "@/lib/motion";
 import { RunState, STAGES, StageState, TriageState } from "@/lib/run";
@@ -23,11 +23,14 @@ import { sevClass } from "@/components/Severity";
 export type PipeRow = {
   key: string;
   label: string;
-  by: "code" | "model";
+  /** Who did it. Omitted for rows that are checks rather than work. */
+  by?: "code" | "model";
   model?: string | null;
   state: StageState;
   detail: string;
   took?: number;
+  /** Anything else the row should carry (a list, an action). */
+  extra?: React.ReactNode;
 };
 
 export type LoggedItem = {
@@ -69,6 +72,8 @@ export default function Pipeline({
   failed,
   onExhibit,
   title = "Examination",
+  clock = true,
+  aside,
 }: {
   rows: PipeRow[];
   active: string | null;
@@ -79,6 +84,10 @@ export default function Pipeline({
   failed: boolean;
   onExhibit?: (n: number) => void;
   title?: string;
+  /** Show elapsed time. Off for panels that are a checklist rather than a run. */
+  clock?: boolean;
+  /** Shown at the right of the title instead of the clock. */
+  aside?: React.ReactNode;
 }) {
   const nodes = useRef<Record<string, HTMLSpanElement | null>>({});
   const wrap = useRef<HTMLOListElement>(null);
@@ -121,9 +130,12 @@ export default function Pipeline({
     <div className="grid gap-5">
       <div className="flex items-baseline justify-between">
         <h2 className="text-[15px] font-semibold">{title}</h2>
-        <span className={`text-[12px] tabular-nums ${failed ? "text-danger" : done ? "text-accent" : "text-muted"}`}>
-          {failed ? "Failed" : done ? (shown ? `Done in ${fmtMs(shown)}` : "Done") : fmtMs(shown)}
-        </span>
+        {aside ??
+          (clock && (
+            <span className={`text-[12px] tabular-nums ${failed ? "text-danger" : done ? "text-accent" : "text-muted"}`}>
+              {failed ? "Failed" : done ? (shown ? `Done in ${fmtMs(shown)}` : "Done") : fmtMs(shown)}
+            </span>
+          ))}
       </div>
 
       <ol ref={wrap} className="pipe" aria-label={`${title} stages`}>
@@ -133,12 +145,13 @@ export default function Pipeline({
             <div className="min-w-0">
               <div className="flex items-baseline gap-2">
                 <span className="pipe-name">{r.label}</span>
-                <span className={`pipe-by by-${r.by}`}>{r.by === "code" ? "code" : r.model || "model"}</span>
+                {r.by && <span className={`pipe-by by-${r.by}`}>{r.by === "code" ? "code" : r.model || "model"}</span>}
                 <span className="ml-auto text-[11.5px] text-muted tabular-nums">
-                  {r.state === "done" ? fmtMs(r.took) : r.state === "skipped" ? "skipped" : ""}
+                  {r.took !== undefined && r.state === "done" ? fmtMs(r.took) : r.state === "skipped" ? "skipped" : ""}
                 </span>
               </div>
               <div className="pipe-detail">{r.detail}</div>
+              {r.extra}
             </div>
           </li>
         ))}

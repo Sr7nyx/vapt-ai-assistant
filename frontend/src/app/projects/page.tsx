@@ -7,13 +7,17 @@ import { useProject } from "@/lib/ProjectContext";
 import { Project } from "@/lib/types";
 import { useToast } from "@/components/Toast";
 import { Skeleton } from "@/components/Loading";
-import { Section } from "@/components/Terminal";
+import PageHead from "@/components/PageHead";
+import { caseNumber } from "@/components/CustodyBar";
+import { useRouter } from "next/navigation";
+import { navigate } from "@/lib/transition";
 
 export default function ProjectsPage() {
   const { data: session } = useSession();
   const token = session?.id_token;
   const { projectId, setProjectId } = useProject();
   const { notify } = useToast();
+  const router = useRouter();
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(() => !readCache<Project[]>("projects"));
   const [creating, setCreating] = useState(false);
@@ -70,102 +74,86 @@ export default function ProjectsPage() {
     }
   };
 
+  const open = (p: Project) => {
+    setProjectId(p.id);
+    navigate(router, "/");
+  };
+
   return (
-    <div className="animate-in mx-auto w-full max-w-5xl grid gap-10">
-      {/* Labelled fields on one row, matching the analyzer and importer. Three
-          unlabelled full-width inputs relying on placeholders looked like a
-          different application, and a placeholder disappears the moment you type,
-          which leaves no way to tell the fields apart. */}
-      <Section title="New project">
-        <div className="grid gap-4">
-          <div className="grid sm:grid-cols-3 gap-x-3 gap-y-3">
+    <div className="grid gap-8">
+      <PageHead title="Projects">
+        One project per engagement. Everything else in the console works against the one selected in the bar above; each
+        gets a case number that stays with it.
+      </PageHead>
+
+      <div className="page-grid">
+        <section className="min-w-0 grid gap-2" aria-label="Case files">
+          <div className="flex items-baseline gap-3">
+            <h2 className="text-[15px] font-semibold">Case files</h2>
+            {projects.length > 0 && <span className="text-[13px] text-muted">{projects.length} in this account.</span>}
+          </div>
+          {loading ? (
+            <Skeleton rows={3} />
+          ) : projects.length === 0 ? (
+            <div className="intake !min-h-[260px] cursor-default">
+              <span className="text-[16px] font-semibold">No projects yet</span>
+              <span className="text-[13px] text-muted max-w-[46ch]">
+                A project holds an engagement&rsquo;s findings. Open the first one with the form beside this.
+              </span>
+            </div>
+          ) : (
+            <ul className="bench divide-y divide-border/60">
+              {projects.map((p) => {
+                const active = projectId === p.id;
+                return (
+                  <li key={p.id} className={`flex items-center gap-4 px-4 py-3.5 min-w-0 ${active ? "bg-raised/60" : ""}`}>
+                    <span className="case-no">{caseNumber(p.id)}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-2 min-w-0">
+                        <span className="truncate text-[15px] font-medium">{p.name}</span>
+                        {active && <span className="text-[11px] text-accent font-semibold uppercase tracking-[0.06em] shrink-0">Open</span>}
+                      </span>
+                      <span className="flex flex-wrap gap-x-3 text-[12px] text-muted min-w-0">
+                        <span>{p.client || "No client recorded"}</span>
+                        {p.scope && <span className="font-mono text-[11.5px] truncate" translate="no">{p.scope}</span>}
+                        {p.created_at && <span>Opened {String(p.created_at).slice(0, 10)}</span>}
+                      </span>
+                    </span>
+                    <button className="btn-sm shrink-0" onClick={() => open(p)}>
+                      {active ? "Case board" : "Open"}
+                    </button>
+                    <button className="btn-sm-danger shrink-0" onClick={() => del(p)} aria-label={`Delete ${p.name}`}>
+                      Delete
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+
+        <aside className="side-panel grid gap-4 min-w-0">
+          <h2 className="text-[15px] font-semibold">New project</h2>
+          <div className="grid gap-3">
             <label className="field-inline">
-              <span>NAME</span>
-              <input
-                className="input"
-                placeholder="acme-web-2026"
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-              />
+              <span>Name</span>
+              <input className="input" placeholder="acme-web-2026" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
             </label>
             <label className="field-inline">
-              <span>CLIENT</span>
-              <input
-                className="input"
-                placeholder="Acme Ltd"
-                value={form.client}
-                onChange={(e) => setForm({ ...form, client: e.target.value })}
-              />
+              <span>Client</span>
+              <input className="input" placeholder="Acme Ltd" value={form.client} onChange={(e) => setForm({ ...form, client: e.target.value })} />
             </label>
             <label className="field-inline">
-              <span>SCOPE</span>
-              <input
-                className="input"
-                placeholder="app.acme.test"
-                value={form.scope}
-                onChange={(e) => setForm({ ...form, scope: e.target.value })}
-              />
+              <span>Scope</span>
+              <input className="input font-mono" placeholder="app.acme.test" value={form.scope} onChange={(e) => setForm({ ...form, scope: e.target.value })} />
             </label>
           </div>
-          <button className="btn w-fit" onClick={create} disabled={creating || !form.name.trim()}>
-            {creating ? "Creating…" : "Create project"}
+          <button className="btn h-11 text-[15px]" onClick={create} disabled={creating || !form.name.trim()}>
+            {creating ? "Opening\u2026" : "Open project"}
           </button>
-        </div>
-      </Section>
-
-      <Section
-        title="Projects"
-        note={projects.length ? `${projects.length} in this account.` : undefined}
-      >
-        {loading ? (
-          <Skeleton rows={3} />
-        ) : projects.length === 0 ? (
-          <p className="measure text-sm text-muted">
-            No projects yet. A project holds an engagement&rsquo;s findings, and everything else in
-            the console works against the one selected in the header.
-          </p>
-        ) : (
-          /* Ruled rows, not cards. A card per project reads as five stacked
-             containers; the findings and retest lists already use rules, and this
-             is the same kind of list. */
-          <ul className="grid gap-0">
-            {projects.map((p) => {
-              const active = projectId === p.id;
-              return (
-                <li
-                  key={p.id}
-                  className={`flex items-center gap-3 py-2.5 border-b border-border/40 last:border-0 ${
-                    active ? "bg-accent/5" : ""
-                  }`}
-                >
-                  <span className={`w-2 shrink-0 ${active ? "text-highlight" : "text-transparent"}`}>
-                    &gt;
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className={`block truncate text-sm ${active ? "text-accent" : ""}`}>
-                      {p.name}
-                    </span>
-                    <span className="block truncate text-xs text-muted">
-                      {p.client || "no client recorded"}
-                      {p.scope ? ` · ${p.scope}` : ""}
-                    </span>
-                  </span>
-                  <button
-                    className="btn-sm shrink-0"
-                    onClick={() => setProjectId(p.id)}
-                    disabled={active}
-                  >
-                    {active ? "Selected" : "Select"}
-                  </button>
-                  <button className="btn-sm-danger shrink-0" onClick={() => del(p)}>
-                    Delete
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </Section>
+          <p className="text-[12px] text-muted">It becomes the selected project, and gets the next case number.</p>
+        </aside>
+      </div>
     </div>
   );
 }

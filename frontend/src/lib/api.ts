@@ -64,7 +64,8 @@ export const api = {
   me: (t: string | undefined) => req<{ id: string; email: string }>(t, "GET", "/me"),
   usage: (t: string | undefined, window = "all") =>
     req<UsageSummary>(t, "GET", `/usage?window=${encodeURIComponent(window)}`),
-  overview: (t: string | undefined) => req<Overview>(t, "GET", "/overview"),
+  overview: (t: string | undefined, projectId?: number | null) =>
+    req<Overview>(t, "GET", projectId ? `/overview?project_id=${projectId}` : "/overview"),
   demoQuota: (t: string | undefined) =>
     req<{ limit: number; used: number; remaining: number; window_hours: number }>(t, "GET", "/demo/quota"),
 

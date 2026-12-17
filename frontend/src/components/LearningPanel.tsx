@@ -42,16 +42,16 @@ export default function LearningPanel() {
   return (
     <div className="grid gap-6">
       <div>
-        <div className="text-[10px] tracking-widest text-muted mb-2">CONFIDENCE CALIBRATION</div>
+        <div className="text-[12px] font-medium text-muted mb-2">Confidence calibration</div>
         <p className="measure text-sm mb-3">{cal.verdict}</p>
 
         {reliable.length > 0 && (
           <table className="w-full max-w-lg text-sm">
             <thead>
               <tr className="text-left text-muted border-b border-border">
-                <th className="font-normal text-[10px] tracking-widest pb-1.5">CLAIMED</th>
-                <th className="font-normal text-[10px] tracking-widest pb-1.5">UPHELD</th>
-                <th className="font-normal text-[10px] tracking-widest pb-1.5 text-right">CASES</th>
+                <th className="font-normal text-[12px] pb-1.5">Claimed</th>
+                <th className="font-normal text-[12px] pb-1.5">Upheld</th>
+                <th className="font-normal text-[12px] pb-1.5 text-right">Cases</th>
               </tr>
             </thead>
             <tbody>
@@ -79,8 +79,8 @@ export default function LearningPanel() {
       </div>
 
       <div>
-        <div className="text-[10px] tracking-widest text-muted mb-2">
-          PRECEDENTS SHOWN TO THE REVIEWER
+        <div className="text-[12px] font-medium text-muted mb-2">
+          Precedents shown to the reviewer
         </div>
         <p className="measure text-sm mb-2">
           {data.precedents.useful
@@ -97,17 +97,17 @@ export default function LearningPanel() {
       </div>
 
       <div>
-        <div className="text-[10px] tracking-widest text-muted mb-2">
-          VERIFIER COVERAGE
+        <div className="text-[12px] font-medium text-muted mb-2">
+          Verifier coverage
         </div>
         <p className="measure text-sm mb-3">{data.gaps.recommendation}</p>
         {data.gaps.gaps.length > 0 && (
           <table className="w-full max-w-2xl text-sm table-fixed">
             <thead>
               <tr className="text-left text-muted border-b border-border">
-                <th className="font-normal text-[10px] tracking-widest pb-1.5">CLASS</th>
-                <th className="font-normal text-[10px] tracking-widest pb-1.5 text-right w-28">
-                  UNCOVERED
+                <th className="font-normal text-[12px] pb-1.5">Class</th>
+                <th className="font-normal text-[12px] pb-1.5 text-right w-28">
+                  Uncovered
                 </th>
               </tr>
             </thead>
@@ -130,7 +130,7 @@ export default function LearningPanel() {
       </div>
 
       <div>
-        <div className="text-[10px] tracking-widest text-muted mb-2">LEARNED PRIORS</div>
+        <div className="text-[12px] font-medium text-muted mb-2">Learned priors</div>
         {data.priors.length === 0 ? (
           <p className="measure text-sm text-muted">
             No class has been dismissed often enough yet. After a class is marked a false positive

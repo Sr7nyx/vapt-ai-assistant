@@ -12,6 +12,9 @@ import { MasterCheckbox, RowCheckbox } from "@/components/SelectionBar";
 import { sevClass } from "@/components/Severity";
 import { Skeleton } from "@/components/Loading";
 import { Section, Figure } from "@/components/Terminal";
+import PageHead from "@/components/PageHead";
+import Pipeline, { PipeRow } from "@/components/analyzer/Pipeline";
+import { exhibitMap, exhibitTag } from "@/lib/exhibits";
 
 /**
  * Reports.
@@ -31,6 +34,8 @@ const SEVERITY_ORDER = ["Critical", "High", "Medium", "Low", "Informational"];
 
 type Issue = {
   key: string;
+  /** The check, stated as what passing means. */
+  check: string;
   label: string;
   detail: string;
   findings: Finding[];
@@ -110,8 +115,10 @@ export default function ReportsPage() {
     return SEVERITY_ORDER.filter((s) => counts[s]).map((s) => ({ label: s, count: counts[s] }));
   }, [included]);
 
-  /** Everything about the selection worth knowing before it becomes a document. */
-  const issues = useMemo<Issue[]>(() => {
+  /** Everything about the selection worth knowing before it becomes a document.
+   *  Every check is kept, passed or not: a checklist that only lists failures
+   *  cannot show that the rest were looked at. */
+  const checks = useMemo<Issue[]>(() => {
     const refuted = included.filter((f) => f._verification?.status === "REFUTED");
     const flagged = included.filter((f) => (f._review?.warnings?.length ?? 0) > 0);
     const unadjudicated = included.filter((f) =>
@@ -126,6 +133,7 @@ export default function ReportsPage() {
     const all: Issue[] = [
       {
         key: "refuted",
+        check: "Nothing the evidence contradicts",
         label: "contradicted by the evidence",
         detail:
           "A deterministic check found the evidence contradicts the claim. Shipping these is how a report loses a client's trust.",
@@ -134,6 +142,7 @@ export default function ReportsPage() {
       },
       {
         key: "false-positive",
+        check: "No false positives",
         label: "marked false positive",
         detail: "Already adjudicated as not real. Usually excluded from a client deliverable.",
         findings: falsePositive,
@@ -141,6 +150,7 @@ export default function ReportsPage() {
       },
       {
         key: "flagged",
+        check: "No verification flags",
         label: "carry verification flags",
         detail:
           "Unverified or contradicted evidence, severity disagreement, or prompt-injection indicators in the source.",
@@ -149,6 +159,7 @@ export default function ReportsPage() {
       },
       {
         key: "unadjudicated",
+        check: "Every finding adjudicated",
         label: "not yet reviewed",
         detail: "Still at Need Review or Draft. Nobody has confirmed these are real.",
         findings: unadjudicated,
@@ -156,24 +167,35 @@ export default function ReportsPage() {
       },
       {
         key: "no-cvss",
+        check: "Every finding scored",
         label: "have no CVSS vector",
         detail: "They will appear without a computed score, which reads as an omission in a report.",
         findings: noCvss,
         tone: "warn",
       },
     ];
-    return all.filter((i) => i.findings.length > 0);
+    return all;
   }, [included]);
+  const issues = useMemo(() => checks.filter((i) => i.findings.length > 0), [checks]);
+  const exhibits = useMemo(() => exhibitMap(findings), [findings]);
 
   const blocking = issues.filter((i) => i.tone === "danger");
   const needsAck = blocking.length > 0;
 
   useEffect(() => setAcknowledged(false), [sevF, statusF, sel.count]);
 
+  const head = (
+    <PageHead title="Reports">
+      The one artefact a client reads. Before anything downloads, the selection is checked against the work the rest of the
+      console did: what the evidence contradicts, what nobody reviewed, what has no score.
+    </PageHead>
+  );
+
   if (!projectId) {
     return (
-      <div className="animate-in mx-auto w-full max-w-3xl grid gap-8">
-        <div className="card text-muted text-sm">Select a project first.</div>
+      <div className="grid gap-8">
+        {head}
+        <p className="text-[14px] text-muted">Pick a project in the bar above to build its report.</p>
       </div>
     );
   }
@@ -223,8 +245,31 @@ export default function ReportsPage() {
     }
   };
 
+  const preflight: PipeRow[] = checks.map((c) => ({
+    key: c.key,
+    label: c.check,
+    state: c.findings.length === 0 ? "done" : c.tone === "danger" ? "failed" : "warn",
+    detail:
+      c.findings.length === 0
+        ? "Passed"
+        : `${c.findings.length} finding${c.findings.length === 1 ? "" : "s"} ${c.label}. ${c.detail}`,
+    extra:
+      c.findings.length > 0 ? (
+        <span className="block mt-1 text-[12px] text-muted/80 truncate">
+          {c.findings
+            .slice(0, 3)
+            .map((f) => `${exhibitTag(exhibits.get(f.id))} ${String(f.title)}`)
+            .join(" \u00b7 ")}
+          {c.findings.length > 3 ? ` \u00b7 +${c.findings.length - 3} more` : ""}
+        </span>
+      ) : undefined,
+  }));
+
   return (
-    <div className="animate-in mx-auto w-full max-w-4xl grid gap-8">
+    <div className="grid gap-8">
+      {head}
+      <div className="page-grid">
+      <section className="min-w-0 grid gap-8" aria-label="The document">
       <Section title="Narrative">
         <div className="grid gap-3">
           <label className="grid gap-1.5">
@@ -257,11 +302,7 @@ export default function ReportsPage() {
                 ["all", "Everything"],
               ] as const
             ).map(([key, label]) => (
-              <button
-                key={key}
-                onClick={() => applyPreset(key)}
-                className="rounded border border-border px-2 py-0.5 text-[10px] tracking-widest text-muted hover:border-accent/60 hover:text-accent transition-colors"
-              >
+              <button key={key} onClick={() => applyPreset(key)} className="toggle">
                 {label}
               </button>
             ))}
@@ -293,13 +334,13 @@ export default function ReportsPage() {
             </div>
 
             {pick && (
-              <div className="pane-scroll border border-border/60 rounded-lg max-h-72 overflow-y-auto">
-                <div className="flex items-center gap-3 px-3 py-2 border-b border-border/60 sticky top-0 bg-surface">
+              <div className="bench pane-scroll max-h-80 overflow-y-auto">
+                <div className="flex items-center gap-3 px-3 py-2 border-b border-border/60 sticky top-0 bg-[#0d100e] z-[1]">
                   <MasterCheckbox
                     allSelected={sel.allSelected}
                     someSelected={sel.someSelected}
                     onToggle={sel.toggleAll}
-                    label="SELECT ALL"
+                    label="Select all"
                   />
                   <span className="text-xs text-muted">{matching.length} available</span>
                 </div>
@@ -316,10 +357,11 @@ export default function ReportsPage() {
                         onToggle={() => sel.toggle(f.id)}
                         label={`Include ${String(f.title)}`}
                       />
+                      <span className="exhibit mt-0.5">{exhibitTag(exhibits.get(f.id))}</span>
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-2 flex-wrap">
-                          <span className={sevClass(String(f.severity || ""))}>
-                            [{String(f.severity || "")}]
+                          <span className={`${sevClass(String(f.severity || ""))} uppercase tracking-[0.04em] text-[11px]`}>
+                            {String(f.severity || "")}
                           </span>
                           <span className="text-sm truncate">{String(f.title)}</span>
                           {f._verification?.status === "REFUTED" && (
@@ -331,7 +373,7 @@ export default function ReportsPage() {
                         </span>
                         <span className="block text-xs text-muted truncate">
                           {String(f.status || "")}
-                          {f.affected_url ? ` . ${String(f.affected_url)}` : ""}
+                          {f.affected_url ? ` \u00b7 ${String(f.affected_url)}` : ""}
                         </span>
                       </span>
                     </label>
@@ -343,86 +385,57 @@ export default function ReportsPage() {
         )}
       </Section>
 
-      <Section
-        title="Pre-flight"
-        note="Checked against the selection, not the whole project."
-      >
-        {issues.length === 0 ? (
-          <p className="text-sm text-accent">
-            Nothing outstanding. Every included finding has been adjudicated, carries no verification
-            flags, and has a computed score.
-          </p>
-        ) : (
-          <div className="grid gap-3">
-            {issues.map((i) => (
-              <div
-                key={i.key}
-                className={`min-w-0 rounded border px-3 py-2.5 ${
-                  i.tone === "danger" ? "border-danger/35 bg-danger/[0.05]" : "border-warn/30 bg-warn/[0.05]"
-                }`}
-              >
-                <p className="text-sm">
-                  <span className={i.tone === "danger" ? "text-danger" : "text-warn"}>
-                    {i.findings.length}
-                  </span>{" "}
-                  finding{i.findings.length === 1 ? "" : "s"} {i.label}
-                </p>
-                <p className="text-xs text-muted mt-0.5">{i.detail}</p>
-                <p className="text-xs text-muted/70 mt-1 truncate">
-                  {i.findings.slice(0, 3).map((f) => String(f.title)).join(" . ")}
-                  {i.findings.length > 3 ? ` . +${i.findings.length - 3} more` : ""}
-                </p>
-              </div>
-            ))}
+      </section>
 
-            {/* Nothing is blocked outright: a tester may have good reason to include
-                any of this. But the serious cases require a deliberate act rather
-                than a click that could be muscle memory. */}
-            {needsAck && (
-              <label className="flex items-start gap-2 text-sm mt-1">
-                <input
-                  type="checkbox"
-                  className="mt-1"
-                  checked={acknowledged}
-                  onChange={(e) => setAcknowledged(e.target.checked)}
-                />
-                <span>
-                  I have reviewed these and intend to include them.
-                  <span className="block text-xs text-muted">
-                    Required because the selection contains findings the evidence contradicts or that
-                    are already marked false positive.
-                  </span>
-                </span>
-              </label>
-            )}
-          </div>
+      <aside className="side-panel grid gap-5 min-w-0">
+        <Pipeline
+          title="Pre-flight"
+          clock={false}
+          rows={preflight}
+          active={null}
+          elapsed={0}
+          log={[]}
+          done
+          failed={false}
+          aside={<span className="text-[12px] text-muted">{issues.length ? `${issues.length} to look at` : "All clear"}</span>}
+        />
+        <p className="text-[12px] text-muted -mt-2">Checked against the selection, not the whole project.</p>
+
+        {/* Nothing is blocked outright: a tester may have good reason to include
+            any of this. But the serious cases require a deliberate act rather
+            than a click that could be muscle memory. */}
+        {needsAck && (
+          <label className="flex items-start gap-2 text-[13px]">
+            <input type="checkbox" className="mt-1" checked={acknowledged} onChange={(e) => setAcknowledged(e.target.checked)} />
+            <span>
+              I have reviewed these and intend to include them.
+              <span className="block text-[12px] text-muted">
+                Required because the selection contains findings the evidence contradicts or that are already marked false positive.
+              </span>
+            </span>
+          </label>
         )}
-      </Section>
 
-      <Section
-        title="Export"
-        note="HTML opens anywhere, sends as one file, and keeps evidence readable."
-      >
-        <div className="flex flex-wrap items-center gap-2">
-          {["html", "docx", "pdf", "xlsx", "json"].map((fmt) => (
-            // HTML is the recommended deliverable (see the note), so it is the one
-            // primary action; the other formats are alternatives, not five equals.
-            <button
-              key={fmt}
-              className={fmt === "html" ? "btn" : "btn-sm"}
-              disabled={!!busy || (needsAck && !acknowledged)}
-              onClick={() => download(fmt)}
-            >
-              {busy === fmt ? "Exporting\u2026" : fmt === "html" ? "Export HTML" : fmt.toUpperCase()}
-            </button>
-          ))}
-          <span className="text-xs text-muted ml-2">
+        <div className="grid gap-2">
+          <button className="btn h-11 text-[15px]" disabled={!!busy || (needsAck && !acknowledged)} onClick={() => download("html")}>
+            {busy === "html" ? "Exporting\u2026" : "Export HTML"}
+          </button>
+          <div className="grid grid-cols-4 gap-1.5">
+            {["docx", "pdf", "xlsx", "json"].map((fmt) => (
+              <button key={fmt} className="btn-sm justify-center" disabled={!!busy || (needsAck && !acknowledged)} onClick={() => download(fmt)}>
+                {busy === fmt ? "\u2026" : fmt.toUpperCase()}
+              </button>
+            ))}
+          </div>
+          <p className="text-[12px] text-muted">
             {wholeProject
-              ? `Whole project, ${findings.length} finding${findings.length === 1 ? "" : "s"}`
-              : `${included.length} selected finding${included.length === 1 ? "" : "s"}`}
-          </span>
+              ? `Whole project, ${findings.length} finding${findings.length === 1 ? "" : "s"}. `
+              : `${included.length} selected finding${included.length === 1 ? "" : "s"}. `}
+            HTML opens anywhere, sends as one file, and keeps evidence readable.
+          </p>
         </div>
-      </Section>
+      </aside>
+      </div>
     </div>
   );
 }

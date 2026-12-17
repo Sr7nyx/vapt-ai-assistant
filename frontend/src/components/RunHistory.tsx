@@ -64,12 +64,12 @@ export default function RunHistory() {
       <table className="w-full text-sm min-w-[340px]">
         <thead>
           <tr className="text-muted text-left border-b border-border">
-            <th className="font-normal text-[10px] tracking-widest pb-1.5">WHEN</th>
-            <th className="font-normal text-[10px] tracking-widest pb-1.5">KIND</th>
-            <th className="font-normal text-[10px] tracking-widest pb-1.5">OUTCOME</th>
-            <th className="font-normal text-[10px] tracking-widest pb-1.5 text-right">FINDINGS</th>
-            <th className="font-normal text-[10px] tracking-widest pb-1.5 text-right">TOKENS</th>
-            <th className="font-normal text-[10px] tracking-widest pb-1.5 text-right">TOOK</th>
+            <th className="font-normal text-[12px] pb-1.5">When</th>
+            <th className="font-normal text-[12px] pb-1.5">Kind</th>
+            <th className="font-normal text-[12px] pb-1.5">Outcome</th>
+            <th className="font-normal text-[12px] pb-1.5 text-right">Findings</th>
+            <th className="font-normal text-[12px] pb-1.5 text-right">Tokens</th>
+            <th className="font-normal text-[12px] pb-1.5 text-right">Took</th>
           </tr>
         </thead>
         <tbody>

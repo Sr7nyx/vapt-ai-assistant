@@ -12,7 +12,7 @@ import { Job, JobEvent, Lead } from "./types";
  */
 
 export type StageKey = "sweep" | "extract" | "verify" | "review" | "coverage";
-export type StageState = "pending" | "active" | "done" | "skipped" | "failed";
+export type StageState = "pending" | "active" | "done" | "skipped" | "failed" | "warn";
 
 export const STAGES: { key: StageKey; label: string; by: "code" | "model"; note: string }[] = [
   { key: "sweep", label: "Sweep", by: "code", note: "Marks what is observably in the evidence" },

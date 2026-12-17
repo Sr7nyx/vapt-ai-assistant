@@ -21,6 +21,11 @@ export const SEVERITY_HEX: Record<string, string> = {
   Informational: "#59615b",
 };
 
+/** The severity as a short label for a fixed-width column. */
+export function sevShort(s?: string): string {
+  return s === "Informational" ? "Info" : String(s || "");
+}
+
 export function sevRank(s?: string): number {
   const i = ["Critical", "High", "Medium", "Low", "Informational"].indexOf(s || "");
   return i === -1 ? 9 : i;

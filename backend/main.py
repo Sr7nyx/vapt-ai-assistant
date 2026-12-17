@@ -444,14 +444,21 @@ def llm_test(body: ProviderIn, user: User = Depends(get_current_user)):
 
 
 @app.get("/overview")
-def overview(user: User = Depends(get_current_user)):
-    """Aggregate dashboard across ALL of the user's projects: severity/status/
-    category breakdowns, risk priorities, OWASP 2025 coverage, QA verification
-    flags, and usage."""
+def overview(project_id: Optional[int] = None, user: User = Depends(get_current_user)):
+    """Dashboard aggregates: severity/status/category breakdowns, risk priorities,
+    OWASP 2025 coverage, QA verification flags, and usage.
+
+    Across ALL of the user's projects by default; for one project when project_id
+    is given (the Overview page is the selected case's board). Usage is always the
+    account's: model calls are not attributed to projects."""
     # Two queries, not one per project. The aggregation below costs single-digit
     # milliseconds for hundreds of findings; the round trips were the entire cost.
     projects = store.get_projects(user.id)
-    findings = store.get_findings_by_user(user.id)
+    if project_id is not None:
+        _require_project(user, project_id)
+        findings = store.get_findings_by_project(user.id, project_id)
+    else:
+        findings = store.get_findings_by_user(user.id)
 
     by_severity = Counter((f.get("severity") or "Unknown") for f in findings)
     by_status = Counter((f.get("status") or "Unknown") for f in findings)
