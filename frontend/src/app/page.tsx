@@ -181,8 +181,8 @@ export default function CaseBoard() {
   return (
     <div className="animate-in grid gap-10">
       {/* The case, and its print. */}
-      <section className="grid lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_350px] gap-x-12 gap-y-8 items-start">
-        <div className="grid gap-5 min-w-0 lg:pt-6">
+      <section className="grid lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_380px] gap-x-14 gap-y-8 items-start">
+        <div className="grid gap-5 min-w-0">
           <div className="flex items-center gap-3 flex-wrap">
             <span className="case-no !h-7 !text-[15px] !px-2.5">{caseNumber(projectId)}</span>
             {project?.client && <span className="text-[13px] text-muted">{project.client}</span>}
@@ -203,14 +203,41 @@ export default function CaseBoard() {
               </Link>
             ))}
           </div>
+          {projectId && worst.length > 0 && (
+            <div className="grid gap-1.5 mt-2">
+              <div className="flex items-baseline gap-3">
+                <h2 className="text-[15px] font-semibold">Worst first</h2>
+                <span className="text-[12px] text-muted hidden sm:inline">Point at one to put the loupe on it.</span>
+              </div>
+              <ul className="bench divide-y divide-border/60" onMouseLeave={() => setHold(null)}>
+                {worst.map((f, i) => (
+                  <li key={f.id}>
+                    <Link
+                      href={`/findings?f=${f.id}`}
+                      className={`flex items-center gap-3 py-2.5 px-3 transition-colors duration-150 min-w-0 ${hold === i ? "bg-raised" : "hover:bg-white/[0.025]"}`}
+                      onMouseEnter={() => setHold(i < 3 ? i : null)}
+                      onFocus={() => setHold(i < 3 ? i : null)}
+                      onBlur={() => setHold(null)}
+                    >
+                      <span className="exhibit">{exhibitTag(exhibits.get(f.id))}</span>
+                      <span className={`${sevClass(f.severity)} uppercase tracking-[0.04em] text-[11px] w-14 shrink-0`}>{sevShort(f.severity)}</span>
+                      <span className="min-w-0 flex-1 truncate text-[14px]">{f.title}</span>
+                      {i < 3 && <span className="lead-dot opacity-70" aria-label="Circled on the print" />}
+                      <span className="text-[12px] text-muted shrink-0 hidden md:inline w-24 text-right">{standingOf(f)}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {(data?.qa_flags ?? 0) > 0 && (
-            <Notice className="measure">
+            <Notice>
               {data!.qa_flags} finding{data!.qa_flags === 1 ? "" : "s"} carry verification flags &mdash; unverified
               evidence, severity disagreement, or prompt injection. Review before reporting.
             </Notice>
           )}
         </div>
-        <div className="w-full max-w-[300px] sm:max-w-[350px] mx-auto lg:mx-0">
+        <div className="w-full max-w-[300px] sm:max-w-[380px] mx-auto lg:mx-0 lg:sticky lg:top-[calc(var(--custody-pin)+1.5rem)]">
           <LatentPrint
             hold={hold}
             marks={marks}
@@ -228,32 +255,10 @@ export default function CaseBoard() {
       </section>
 
       {/* Where to start. */}
-      <div className="grid xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] gap-x-14 gap-y-10 items-start">
-        {projectId && worst.length > 0 && (
-          <Section title="Worst first" note="Point at one to put the loupe on it.">
-            <ul className="grid divide-y divide-border/60" onMouseLeave={() => setHold(null)}>
-              {worst.map((f, i) => (
-                <li key={f.id}>
-                  <Link
-                    href={`/findings?f=${f.id}`}
-                    className="flex items-center gap-3 py-2.5 px-1 rounded hover:bg-white/[0.025] transition-colors duration-150 min-w-0"
-                    onMouseEnter={() => setHold(i < 3 ? i : null)}
-                    onFocus={() => setHold(i < 3 ? i : null)}
-                    onBlur={() => setHold(null)}
-                  >
-                    <span className="exhibit">{exhibitTag(exhibits.get(f.id))}</span>
-                    <span className={`${sevClass(f.severity)} uppercase tracking-[0.04em] text-[11px] w-16 shrink-0`}>{sevShort(f.severity)}</span>
-                    <span className="min-w-0 flex-1 truncate text-[14px]">{f.title}</span>
-                    <span className="text-[12px] text-muted shrink-0 hidden sm:inline">{standingOf(f)}</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </Section>
-        )}
-
+      <div className="grid gap-10">
         <Section title="Where the risk sits" note="Risk blends CVSS with exploit probability and environment. Severity is the raw rating.">
-          <div className="grid gap-7">
+          <div className="grid lg:grid-cols-2 gap-x-14 gap-y-7 items-start">
+            <div className="grid gap-6">
             <div className="flex flex-wrap gap-x-9 gap-y-3">
               <Figure label="Urgent" value={risk.Urgent ?? 0} tone="danger" />
               <Figure label="High" value={risk.High ?? 0} tone="high" />
@@ -261,6 +266,7 @@ export default function CaseBoard() {
               <Figure label="Low" value={risk.Low ?? 0} />
             </div>
             <SeverityBar rows={data?.by_severity || []} />
+            </div>
             {standings.length > 0 && (
               <div className="grid gap-2">
                 <div className="text-[12px] text-muted">Standing</div>

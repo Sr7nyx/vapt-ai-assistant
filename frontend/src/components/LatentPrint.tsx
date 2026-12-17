@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useId, useMemo, useRef } from "react";
 import { gsap } from "@/lib/gsap";
 import { motionReduced } from "@/lib/motion";
 
@@ -28,10 +28,29 @@ import { motionReduced } from "@/lib/motion";
  * and moves only where the pointer puts it.
  *
  * Synthetic: the print is generated, the evidence invented.
+ *
+ * Performance. The evidence under the glass is about thirty lines of text set
+ * along curves, which is expensive to lay out and paint. So it is never repainted
+ * while the loupe moves: it is drawn once, magnified, into its own layer, and the
+ * loupe is a round window over that layer. Moving the loupe slides the window
+ * one way and the layer the other, both as transforms -- work the compositor does
+ * on the GPU without touching layout or paint. The print itself is a static
+ * layer underneath. Opening over the whole print cross-fades to a third,
+ * unmagnified layer rather than growing the window.
  */
 
 export type PrintFocus = "verify" | "challenge" | "report" | null;
 /** A circled ridge ending: one finding. */
+// The glass shows about 25 characters of a label at that depth; a longer
+// finding title is cut at a word so it reads whole inside the rim.
+const TAG_CHARS = 24;
+function fit(t: string) {
+  if (t.length <= TAG_CHARS) return t;
+  const cut = t.slice(0, TAG_CHARS - 1);
+  const sp = cut.lastIndexOf(" ");
+  return (sp > 12 ? cut.slice(0, sp) : cut).replace(/[\s,;:–-]+$/, "") + "…";
+}
+
 export type PrintMark = { n: string; title: string; out?: boolean };
 /** Where the loupe is held: a mark by index, or the whole print. */
 export type PrintHold = number | "all" | null;
@@ -170,13 +189,17 @@ export default function LatentPrint({
   label?: string;
 }) {
   const geo = useMemo(ridges, []);
-  const svg = useRef<SVGSVGElement>(null);
-  const clip = useRef<SVGCircleElement>(null);
-  const mag = useRef<SVGGElement>(null);
-  const ring = useRef<SVGGElement>(null);
+  const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
+  const root = useRef<HTMLDivElement>(null);
+  const base = useRef<SVGSVGElement>(null);
+  const lensEl = useRef<HTMLDivElement>(null);
+  const innerEl = useRef<HTMLDivElement>(null);
+  const ringEl = useRef<HTMLDivElement>(null);
   const holdRef = useRef<PrintHold>(null);
   holdRef.current = hold !== undefined ? hold : focus ? FOCUS_TO[focus] : null;
   const marksKey = marks.map((m) => `${m.n}|${m.title}|${m.out ? 1 : 0}`).join(";");
+  const lines = evidence.length ? evidence : EVIDENCE;
+  const linesKey = lines.join("\n");
 
   const points = useMemo(() => {
     const ends = geo.flatMap((r) => [r.start, r.end]).filter(([x, y]) => ((x - CX) / 168) ** 2 + ((y - CY - 8) / 212) ** 2 < 1);
@@ -198,120 +221,133 @@ export default function LatentPrint({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [geo, marksKey]);
 
+  // The text along each ridge, built once per evidence set.
+  const texts = useMemo(() => geo.map((r, i) => evidenceFor(i, r.len, lines)), [geo, linesKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
-    const el = svg.current;
-    if (!el || !clip.current || !mag.current || !ring.current) return;
+    const el = root.current;
+    const svg = base.current;
+    const lens = lensEl.current;
+    const inner = innerEl.current;
+    const ring = ringEl.current;
+    if (!el || !svg || !lens || !inner || !ring) return;
     const reduced = motionReduced();
-    const lens = { x: points[0]?.x ?? CX, y: points[0]?.y ?? CY, r: reduced ? LENS_R : 0 };
+    const st = { x: points[0]?.x ?? CX, y: points[0]?.y ?? CY, s: reduced ? 1 : 0, open: false };
     const pointer = { x: 0, y: 0, on: false };
     const found = new Set<number>();
+    let k = el.clientWidth / W; // CSS px per print unit
     let visible = true;
     let clock = 0;
+    let dirty = true;
 
-    const draw = () => {
-      clip.current!.setAttribute("cx", lens.x.toFixed(2));
-      clip.current!.setAttribute("cy", lens.y.toFixed(2));
-      clip.current!.setAttribute("r", Math.max(0, lens.r).toFixed(2));
-      const m = lens.r > 150 ? 1 : MAG; // opened over the whole print: no magnification
-      mag.current!.setAttribute("transform", `translate(${lens.x} ${lens.y}) scale(${m}) translate(${-lens.x} ${-lens.y})`);
-      ring.current!.setAttribute("transform", `translate(${lens.x} ${lens.y}) scale(${Math.max(0.001, lens.r / LENS_R)})`);
-      ring.current!.classList.toggle("is-open", m === 1);
-      el.classList.toggle("is-open", m === 1);
+    // Sizes depend only on the box, so they are set on resize, never per frame.
+    const size = () => {
+      k = el.clientWidth / W || k;
+      const d = 2 * LENS_R * k;
+      lens.style.width = lens.style.height = `${d}px`;
+      inner.style.width = `${W * MAG * k}px`;
+      inner.style.height = `${H * MAG * k}px`;
+      const rd = 2 * (LENS_R + 12) * k;
+      ring.style.width = ring.style.height = `${rd}px`;
+      dirty = true;
+    };
+
+    const place = () => {
+      const { x, y, s } = st;
+      lens.style.transform = `translate3d(${(x - LENS_R) * k}px, ${(y - LENS_R) * k}px, 0) scale(${s})`;
+      inner.style.transform = `translate3d(${-(x * MAG - LENS_R) * k}px, ${-(y * MAG - LENS_R) * k}px, 0)`;
+      ring.style.transform = `translate3d(${(x - LENS_R - 12) * k}px, ${(y - LENS_R - 12) * k}px, 0) scale(${s})`;
       // A finding is marked when the glass passes over it, and stays marked.
+      if (st.s < 0.5 || st.open) return;
       points.forEach((p, i) => {
-        if (found.has(i) || lens.r < 20) return;
-        if (Math.hypot(p.x - lens.x, p.y - lens.y) < lens.r * 0.7) {
-          found.add(i);
-          const mark = el.querySelector<SVGGElement>(`[data-mark="${i}"]`);
-          if (mark) {
-            mark.classList.add("is-found");
-            if (!reduced) gsap.fromTo(mark, { scale: 1.8, transformOrigin: `${p.x}px ${p.y}px` }, { scale: 1, duration: 0.35, ease: "power3.out" });
-          }
+        if (found.has(i) || Math.hypot(p.x - x, p.y - y) > LENS_R * 0.7) return;
+        found.add(i);
+        const mark = svg.querySelector<SVGGElement>(`[data-mark="${i}"]`);
+        if (mark) {
+          mark.classList.add("is-found");
+          if (!reduced) gsap.fromTo(mark, { scale: 1.8, transformOrigin: `${p.x}px ${p.y}px` }, { scale: 1, duration: 0.35, ease: "power3.out" });
         }
       });
     };
 
-    const toSvg = (e: PointerEvent) => {
-      const ctm = el.getScreenCTM();
-      if (!ctm) return null;
-      const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse());
-      return { x: pt.x, y: pt.y };
-    };
     const onMove = (e: PointerEvent) => {
       if (e.pointerType === "touch") return; // on touch the loupe keeps its own course
-      const p = toSvg(e);
-      if (!p) return;
-      const inside = p.x > -20 && p.x < W + 20 && p.y > -20 && p.y < H + 20;
-      pointer.on = inside;
-      if (inside) {
-        pointer.x = p.x;
-        pointer.y = p.y;
+      const r = el.getBoundingClientRect();
+      const x = (e.clientX - r.left) / k;
+      const y = (e.clientY - r.top) / k;
+      pointer.on = x > -20 && x < W + 20 && y > -20 && y < H + 20;
+      if (pointer.on) {
+        pointer.x = x;
+        pointer.y = y;
       }
     };
     const onLeave = () => (pointer.on = false);
 
     const tick = (_t: number, dt: number) => {
-      if (!visible) return;
+      if (!visible || document.hidden) return;
       clock += dt / 1000;
       const f = holdRef.current;
+      const open = f === "all";
+      if (open !== st.open) {
+        st.open = open;
+        el.classList.toggle("is-open", open);
+      }
       let tx: number;
       let ty: number;
-      let tr = LENS_R;
-      let k = 0.045;
-      if (f !== null && (f === "all" || points[f])) {
-        const to = f;
-        if (to === "all") {
-          tx = CX;
-          ty = CY + 6;
-          tr = 260;
-        } else {
-          tx = points[to].x;
-          ty = points[to].y;
-        }
-        k = 0.08;
+      let kk = 0.045;
+      if (f !== null && f !== "all" && points[f]) {
+        tx = points[f].x;
+        ty = points[f].y;
+        kk = 0.08;
+      } else if (open) {
+        tx = CX;
+        ty = CY;
+        kk = 0.08;
       } else if (pointer.on) {
         tx = pointer.x;
         ty = pointer.y;
-        k = 0.16;
+        kk = 0.16;
       } else if (reduced || !points.length) {
-        tx = lens.x;
-        ty = lens.y;
+        tx = st.x;
+        ty = st.y;
       } else {
         // The idle course: a slow figure over the print, about fourteen seconds
         // round, passing every marked ending.
-        const s = clock * 0.45;
-        tx = CX + 112 * Math.sin(s * 0.9) + 18 * Math.sin(s * 2.3);
-        ty = CY + 128 * Math.sin(s * 0.62 + 1.1);
-        k = 0.035;
+        const sc = clock * 0.45;
+        tx = CX + 112 * Math.sin(sc * 0.9) + 18 * Math.sin(sc * 2.3);
+        ty = CY + 128 * Math.sin(sc * 0.62 + 1.1);
+        kk = 0.035;
       }
-      const a = reduced ? 1 : 1 - Math.pow(1 - k, (dt / 1000) * 60);
-      const nx = lens.x + (tx - lens.x) * a;
-      const ny = lens.y + (ty - lens.y) * a;
-      const nr = lens.r > 0 || tr > LENS_R ? lens.r + (tr - lens.r) * (reduced ? 1 : Math.min(1, a * 1.6)) : lens.r;
-      // At rest (held on a finding, or the pointer still), nothing is redrawn.
-      if (Math.abs(nx - lens.x) < 0.02 && Math.abs(ny - lens.y) < 0.02 && Math.abs(nr - lens.r) < 0.02 && !intro.isActive()) return;
-      lens.x = nx;
-      lens.y = ny;
-      lens.r = nr;
-      draw();
+      const a = reduced ? 1 : 1 - Math.pow(1 - kk, (dt / 1000) * 60);
+      const nx = st.x + (tx - st.x) * a;
+      const ny = st.y + (ty - st.y) * a;
+      // At rest (held on a finding, or the pointer still), nothing is written.
+      if (!dirty && Math.abs(nx - st.x) < 0.02 && Math.abs(ny - st.y) < 0.02 && !intro.isActive()) return;
+      st.x = nx;
+      st.y = ny;
+      dirty = false;
+      place();
     };
 
     // Entrance: the ridges ink in from the core, then the glass opens.
-    const paths = Array.from(el.querySelectorAll<SVGPathElement>(".lp-ridge"));
+    const paths = Array.from(svg.querySelectorAll<SVGPathElement>(".lp-ridge"));
     const intro = gsap.timeline();
     if (!reduced) {
       intro
         .fromTo(paths, { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 1.1, ease: "power2.out", stagger: { amount: 0.9 } }, 0.1)
-        .fromTo(el.querySelectorAll(".lp-mark"), { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.3, stagger: 0.12 }, 1.1)
-        .to(lens, { r: LENS_R, duration: 0.7, ease: "back.out(1.6)" }, 1.35);
+        .fromTo(svg.querySelectorAll(".lp-mark"), { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.3, stagger: 0.12 }, 1.1)
+        .to(st, { s: 1, duration: 0.6, ease: "back.out(1.7)", onUpdate: () => (dirty = true) }, 1.35);
     } else {
       gsap.set(paths, { strokeDashoffset: 0 });
     }
 
-    draw();
+    size();
+    place();
     gsap.ticker.add(tick);
     window.addEventListener("pointermove", onMove, { passive: true });
     document.addEventListener("pointerleave", onLeave);
+    const ro = new ResizeObserver(size);
+    ro.observe(el);
     const io = new IntersectionObserver(([e]) => (visible = e.isIntersecting));
     io.observe(el);
     return () => {
@@ -319,14 +355,60 @@ export default function LatentPrint({
       intro.kill();
       window.removeEventListener("pointermove", onMove);
       document.removeEventListener("pointerleave", onLeave);
+      ro.disconnect();
       io.disconnect();
     };
   }, [points]);
 
+  const tip = `${uid}-tip`;
+
+  /** The evidence, as it is under the glass: ridges of text and the tagged
+   *  findings. Drawn twice -- magnified for the loupe, plain for the open view. */
+  const evidenceLayer = (prefix: string, backing: "rect" | "tip") => (
+    <>
+      <defs>
+        <clipPath id={`${prefix}-clip`}>
+          <ellipse cx={CX} cy={CY + 8} rx={176} ry={222} />
+        </clipPath>
+        <radialGradient id={`${prefix}-glass`} cx="50%" cy="38%" r="70%">
+          <stop offset="0%" stopColor="#0d120e" />
+          <stop offset="100%" stopColor="#060807" />
+        </radialGradient>
+        {geo.map((r, i) => (
+          <path key={i} id={`${prefix}-r${i}`} d={r.d} />
+        ))}
+      </defs>
+      {backing === "rect" ? (
+        <rect width={W} height={H} fill={`url(#${prefix}-glass)`} />
+      ) : (
+        <ellipse cx={CX} cy={CY + 8} rx={184} ry={230} fill={`url(#${prefix}-glass)`} />
+      )}
+      <g clipPath={`url(#${prefix}-clip)`}>
+        {geo.map((r, i) => (
+          <path key={i} className="lp-ridge-under" d={r.d} />
+        ))}
+        {geo.map((r, i) => (
+          <text key={i} className="lp-text" dy="2.1">
+            <textPath href={`#${prefix}-r${i}`}>{texts[i]}</textPath>
+          </text>
+        ))}
+      </g>
+      {points.map((p) => (
+        <g key={p.n} className={`lp-tag ${p.out ? "is-out" : ""}`}>
+          <circle cx={p.x} cy={p.y} r={5.5} />
+          <line x1={p.x - 4} y1={p.y - 4} x2={p.x - 9} y2={p.y - 9} />
+          <rect x={p.x - 24} y={p.y - 18} width={15} height={9} rx={1} />
+          <text className="lp-tag-n" x={p.x - 16.5} y={p.y - 11.4}>{p.n}</text>
+          <text className="lp-tag-t" x={p.x} y={p.y + 14}>{fit(p.title)}</text>
+          {p.out && <line className="lp-strike" x1={p.x - fit(p.title).length * 1.35} y1={p.y + 12.4} x2={p.x + fit(p.title).length * 1.35} y2={p.y + 12.4} />}
+        </g>
+      ))}
+    </>
+  );
+
   return (
-    <svg
-      ref={svg}
-      viewBox={`0 0 ${W} ${H}`}
+    <div
+      ref={root}
       className="latent-print"
       role="img"
       aria-label={
@@ -334,80 +416,54 @@ export default function LatentPrint({
         "A fingerprint under a forensic loupe. Under the glass its ridges are lines of HTTP evidence; three ridge endings are circled as findings, and one of them is struck out after review."
       }
     >
-      <defs>
-        <clipPath id="lp-tip">
-          <ellipse cx={CX} cy={CY + 8} rx={176} ry={222} />
-        </clipPath>
-        <clipPath id="lp-lens">
-          <circle ref={clip} cx={CX} cy={CY} r={0} />
-        </clipPath>
-        <radialGradient id="lp-glass" cx="50%" cy="38%" r="70%">
-          <stop offset="0%" stopColor="#0d120e" />
-          <stop offset="100%" stopColor="#060807" />
-        </radialGradient>
-        {geo.map((r, i) => (
-          <path key={i} id={`lp-r${i + 1}`} d={r.d} />
-        ))}
-      </defs>
-
-      {/* The print, as it looks at a glance. */}
-      <g clipPath="url(#lp-tip)">
-        {geo.map((r, i) => (
-          <path key={i} className="lp-ridge" d={r.d} pathLength={1} strokeDasharray="1 1" style={{ strokeOpacity: 0.78 - r.k * 0.014 }} />
-        ))}
-      </g>
-
-      {/* Minutiae, circled as an examiner circles them. */}
-      {points.map((p, i) => (
-        <g key={p.n} className={`lp-mark ${p.out ? "is-out" : ""}`} data-mark={i}>
-          <circle cx={p.x} cy={p.y} r={7.5} />
-          <text x={p.x + 11} y={p.y + 4}>{p.n}</text>
-        </g>
-      ))}
-
-      {/* Under the glass: magnified, and made of evidence. */}
-      <g clipPath="url(#lp-lens)">
-        {/* The glass's dark backing: the full frame for the loupe, the fingertip's
-            own outline when it is opened over the whole print. */}
-        <rect width={W} height={H} fill="url(#lp-glass)" className="lp-backing" />
-        <ellipse cx={CX} cy={CY + 8} rx={184} ry={230} fill="url(#lp-glass)" className="lp-backing-open" />
-        <g ref={mag}>
-          <g clipPath="url(#lp-tip)">
-            {geo.map((r, i) => (
-              <path key={i} className="lp-ridge-under" d={r.d} />
-            ))}
-            {geo.map((r, i) => (
-              <text key={i} className="lp-text" dy="2.1">
-                <textPath href={`#lp-r${i + 1}`}>{evidenceFor(i, r.len, evidence.length ? evidence : EVIDENCE)}</textPath>
-              </text>
-            ))}
-          </g>
-          {points.map((p) => (
-            <g key={p.n} className={`lp-tag ${p.out ? "is-out" : ""}`}>
-              <circle cx={p.x} cy={p.y} r={5.5} />
-              <line x1={p.x - 4} y1={p.y - 4} x2={p.x - 9} y2={p.y - 9} />
-              <rect x={p.x - 24} y={p.y - 18} width={15} height={9} rx={1} />
-              <text className="lp-tag-n" x={p.x - 16.5} y={p.y - 11.4}>{p.n}</text>
-              <text className="lp-tag-t" x={p.x} y={p.y + 14}>{p.title}</text>
-              {p.out && <line className="lp-strike" x1={p.x - p.title.length * 1.35} y1={p.y + 12.4} x2={p.x + p.title.length * 1.35} y2={p.y + 12.4} />}
-            </g>
+      {/* The print, as it looks at a glance. Static once inked. */}
+      <svg ref={base} viewBox={`0 0 ${W} ${H}`} className="lp-layer" aria-hidden="true">
+        <defs>
+          <clipPath id={tip}>
+            <ellipse cx={CX} cy={CY + 8} rx={176} ry={222} />
+          </clipPath>
+        </defs>
+        <g clipPath={`url(#${tip})`}>
+          {geo.map((r, i) => (
+            <path key={i} className="lp-ridge" d={r.d} pathLength={1} strokeDasharray="1 1" style={{ strokeOpacity: 0.78 - r.k * 0.014 }} />
           ))}
         </g>
-      </g>
+        {points.map((p, i) => (
+          <g key={p.n} className={`lp-mark ${p.out ? "is-out" : ""}`} data-mark={i}>
+            <circle cx={p.x} cy={p.y} r={7.5} />
+            <text x={p.x + 11} y={p.y + 4}>{p.n}</text>
+          </g>
+        ))}
+      </svg>
 
-      {/* The loupe itself: a rim with a measuring scale. */}
-      <g ref={ring} className="lp-ring" transform={`translate(${CX} ${CY}) scale(0.001)`} aria-hidden="true">
-        <circle r={LENS_R} />
-        <circle r={LENS_R + 3.5} className="lp-rim" />
-        {Array.from({ length: 48 }, (_, i) => {
-          const t = (i / 48) * Math.PI * 2;
-          const long = i % 6 === 0;
-          const r0 = LENS_R + 3.5;
-          const r1 = r0 + (long ? 6 : 3);
-          return <line key={i} x1={r0 * Math.cos(t)} y1={r0 * Math.sin(t)} x2={r1 * Math.cos(t)} y2={r1 * Math.sin(t)} />;
-        })}
-        <text x={LENS_R * 0.72} y={-LENS_R * 0.78} className="lp-mag">×{MAG}</text>
-      </g>
-    </svg>
+      {/* Opened over the whole print: the evidence unmagnified. */}
+      <svg viewBox={`0 0 ${W} ${H}`} className="lp-layer lp-open" aria-hidden="true">
+        {evidenceLayer(`${uid}-o`, "tip")}
+      </svg>
+
+      {/* The loupe: a round window, and behind it the magnified evidence, drawn
+          once. Both move by transform only. */}
+      <div ref={lensEl} className="lp-lens" aria-hidden="true">
+        <div ref={innerEl} className="lp-lens-inner">
+          <svg viewBox={`0 0 ${W} ${H}`} width="100%" height="100%">
+            {evidenceLayer(`${uid}-l`, "rect")}
+          </svg>
+        </div>
+      </div>
+      <div ref={ringEl} className="lp-ring" aria-hidden="true">
+        <svg viewBox={`${-(LENS_R + 12)} ${-(LENS_R + 12)} ${2 * (LENS_R + 12)} ${2 * (LENS_R + 12)}`} width="100%" height="100%">
+          <circle r={LENS_R} />
+          <circle r={LENS_R + 3.5} className="lp-rim" />
+          {Array.from({ length: 48 }, (_, i) => {
+            const t = (i / 48) * Math.PI * 2;
+            const long = i % 6 === 0;
+            const r0 = LENS_R + 3.5;
+            const r1 = r0 + (long ? 6 : 3);
+            return <line key={i} x1={r0 * Math.cos(t)} y1={r0 * Math.sin(t)} x2={r1 * Math.cos(t)} y2={r1 * Math.sin(t)} />;
+          })}
+          <text x={LENS_R * 0.72} y={-LENS_R * 0.78} className="lp-mag">×{MAG}</text>
+        </svg>
+      </div>
+    </div>
   );
 }

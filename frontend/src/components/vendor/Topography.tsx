@@ -5,7 +5,8 @@
  * Local changes: reduced motion follows the app's own motion setting
  * (lib/motion.ts) rather than only the operating-system preference; and in the
  * line shader the base light is lowered and the cursor lamp raised, so the
- * lines stay latent until lit (marked "vapt.console" below).
+ * lines stay latent until lit; and an optional idle frame-rate cap (idleFps).
+ * Each is marked "vapt.console" below.
  *
  * MIT + Commons Clause License Condition v1.0
  * Copyright (c) 2026 David Haz
@@ -84,6 +85,8 @@ export interface TopographyProps {
   intro?: boolean;
   lightMode?: boolean;
   dpr?: number;
+  /** vapt.console: frame-rate cap while nobody is pointing at the field. */
+  idleFps?: number;
   className?: string;
   style?: CSSProperties;
 }
@@ -836,6 +839,7 @@ const Topography = ({
   intro = true,
   lightMode = false,
   dpr,
+  idleFps = 0,
   className = '',
   style
 }: TopographyProps) => {
@@ -873,7 +877,8 @@ const Topography = ({
     glitch: clamp(glitch, 0, 1),
     intro,
     lightMode,
-    dpr
+    dpr,
+    idleFps
   };
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
@@ -1474,6 +1479,21 @@ const Topography = ({
       }
       const s = settingsRef.current;
       if (s.dpr !== sizedDpr) resize();
+      // vapt.console: with no pointer over it and its light faded, the field only
+      // drifts, and 30 fps is indistinguishable from 60 for that. Skipping the
+      // frame (not the clock) halves the GPU work while idle.
+      if (
+        s.idleFps > 0 &&
+        last &&
+        state.intro >= 1 &&
+        state.presence < 0.01 &&
+        state.sculptLife <= 0 &&
+        !(pointer.inside && s.mouseInteraction) &&
+        now - last < 1000 / s.idleFps - 2
+      ) {
+        raf = requestAnimationFrame(frame);
+        return;
+      }
       const dt = last ? clamp((now - last) / 1000, 0, 1 / 20) : 1 / 60;
       last = now;
 

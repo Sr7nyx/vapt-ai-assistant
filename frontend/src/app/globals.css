@@ -763,7 +763,34 @@ html[data-motion="reduced"] .reading-zone::after { animation: none; display: non
   .toggle.is-on .toggle-dot { background: rgb(var(--phosphor)); border-color: rgb(var(--phosphor)); }
 
   /* The sign-in print. See LatentPrint.tsx. */
-  .latent-print { @apply block w-full h-auto select-none; overflow: visible; touch-action: pan-y; }
+  .latent-print {
+    @apply relative block w-full select-none;
+    aspect-ratio: 400 / 480;
+    touch-action: pan-y;
+  }
+  .lp-layer { @apply absolute inset-0 w-full h-full; overflow: visible; }
+  /* Opened over the whole print: a cross-fade, not a growing window. */
+  .lp-open { opacity: 0; transition: opacity 320ms var(--ease-out); pointer-events: none; }
+  .latent-print.is-open .lp-open { opacity: 1; }
+  .lp-lens {
+    @apply absolute left-0 top-0 rounded-full overflow-hidden pointer-events-none;
+    will-change: transform;
+    transform: scale(0);
+    transition: opacity 240ms var(--ease-out);
+    /* Its own compositing layer, with its round clip, so moving it never
+       repaints what it shows. */
+    contain: strict;
+    isolation: isolate;
+  }
+  .lp-lens-inner { @apply absolute left-0 top-0; will-change: transform; }
+  .lp-ring {
+    @apply absolute left-0 top-0 pointer-events-none;
+    will-change: transform;
+    transform: scale(0);
+    transition: opacity 240ms var(--ease-out);
+  }
+  .lp-ring svg { overflow: visible; }
+  .latent-print.is-open .lp-lens, .latent-print.is-open .lp-ring { opacity: 0; }
   .lp-ridge { fill: none; stroke: #e9e6dc; stroke-width: 1.55; stroke-linecap: round; }
   .lp-ridge-under { fill: none; stroke: rgb(var(--phosphor)); stroke-opacity: 0.14; stroke-width: 3.2; stroke-linecap: round; }
   .lp-text {
@@ -791,11 +818,8 @@ html[data-motion="reduced"] .reading-zone::after { animation: none; display: non
   .lp-ring .lp-rim { stroke-opacity: 0.35; stroke-width: 1; }
   .lp-ring line { stroke: #e9e6dc; stroke-opacity: 0.5; stroke-width: 0.8; vector-effect: non-scaling-stroke; }
   .lp-mag { font-size: 8px; font-weight: 600; fill: #e9e6dc; fill-opacity: 0.8; font-stretch: 85%; }
-  .lp-ring { transition: opacity 250ms var(--ease-out); }
-  .lp-backing-open { display: none; }
-  .latent-print.is-open .lp-backing { display: none; }
-  .latent-print.is-open .lp-backing-open { display: inline; }
-  .lp-ring.is-open { opacity: 0; }
+
+
 
   /* Exhibit tag: a printed label, bone with black ink, condensed figures. Carries
      the finding's reference number, so it is information, not ornament. */
