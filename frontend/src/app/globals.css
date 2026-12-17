@@ -757,83 +757,40 @@ html[data-motion="reduced"] .reading-zone::after { animation: none; display: non
   .toggle-dot { @apply w-[7px] h-[7px] rounded-full border border-[#4a534c]; }
   .toggle.is-on .toggle-dot { background: rgb(var(--phosphor)); border-color: rgb(var(--phosphor)); }
 
-  /* The sign-in specimen. See Specimen.tsx. */
-  .specimen {
-    @apply relative rounded-md border border-border overflow-hidden;
-    background: rgba(9, 11, 10, 0.92);
-    backdrop-filter: blur(6px);
-    box-shadow: 0 24px 60px -30px rgba(0, 0, 0, 0.9);
-  }
-  .specimen-head { @apply flex items-center gap-2.5 px-3 h-10 border-b border-border/80; background: #0d100e; }
-  .sp-live { @apply w-[6px] h-[6px] rounded-full; background: rgb(var(--phosphor)); box-shadow: 0 0 6px rgba(var(--phosphor), 0.8); }
-  .specimen-body { @apply relative flex overflow-hidden; }
-  .specimen-gutter {
-    @apply relative shrink-0 select-none;
-    width: 62px;
-    background: #0b0e0c;
-    border-right: 1px solid rgba(41, 48, 43, 0.8);
-  }
-  .sp-num {
-    @apply absolute left-0 text-right text-[10.5px] text-muted/45 tabular-nums;
-    width: 18px;
-    line-height: 19px;
+  /* The sign-in print. See LatentPrint.tsx. */
+  .latent-print { @apply block w-full h-auto select-none; overflow: visible; touch-action: pan-y; }
+  .lp-ridge { fill: none; stroke: #e9e6dc; stroke-width: 1.55; stroke-linecap: round; }
+  .lp-ridge-under { fill: none; stroke: rgb(var(--phosphor)); stroke-opacity: 0.14; stroke-width: 3.2; stroke-linecap: round; }
+  .lp-text {
     font-family: "JetBrains Mono Variable", ui-monospace, monospace;
+    font-size: 4.6px;
+    fill: rgb(var(--phosphor));
+    fill-opacity: 0.92;
+    letter-spacing: 0.02em;
   }
-  .sp-lead {
-    @apply absolute block w-[7px] h-[7px];
-    left: 25px;
-    background: rgb(var(--phosphor));
-    transform: rotate(45deg);
-    box-shadow: 0 0 6px rgba(var(--phosphor), 0.7);
-  }
-  .sp-tag {
-    @apply absolute inline-flex items-center justify-center rounded-sm text-[10px] font-bold tabular-nums;
-    right: 5px;
-    width: 22px;
-    height: 13px;
-    font-stretch: 78%;
-    background: #e9e6dc;
-    color: #141614;
-  }
-  .sp-line {
-    @apply absolute left-0 right-0 pl-3 pr-3 text-[11.5px] text-text/90 whitespace-pre overflow-hidden text-ellipsis;
-    line-height: 19px;
-    font-family: "JetBrains Mono Variable", ui-monospace, monospace;
-  }
-  .sp-wash {
-    @apply absolute left-0 right-0;
-    height: 19px;
-    background: rgba(var(--phosphor), 0.07);
-    box-shadow: inset 2px 0 0 rgba(var(--phosphor), 0.55);
-  }
-  .sp-beam {
-    @apply absolute left-0 right-0 top-0 pointer-events-none;
-    height: 90px;
-    background: linear-gradient(180deg, rgba(var(--phosphor), 0), rgba(var(--phosphor), 0.06) 60%, rgba(var(--phosphor), 0.18) 94%, rgba(var(--highlight), 0.85) 99.3%, rgba(var(--highlight), 0));
-    mix-blend-mode: screen;
-  }
-  .specimen-rows { @apply grid border-t border-border/80 py-1.5; }
-  .sp-row { @apply relative flex items-center gap-2.5 px-3 h-8 overflow-hidden; }
-  .sp-argue {
-    @apply absolute inset-y-0 left-0 pointer-events-none;
-    width: 40%;
-    background: linear-gradient(90deg, rgba(203, 188, 243, 0), rgba(203, 188, 243, 0.1) 85%, rgba(203, 188, 243, 0.55) 99%, rgba(203, 188, 243, 0));
-  }
-  .sp-strike {
-    @apply absolute left-0 right-0 top-1/2 h-px origin-left;
-    background: #f2565c;
-  }
-  .sp-verdict { @apply shrink-0 px-1.5 rounded-sm; border: 1.5px double currentColor; }
-  .sp-code { @apply shrink-0; }
-  .sp-stamp {
-    @apply absolute pointer-events-none text-[13px];
-    right: 18px;
-    top: 186px;
-    background: rgba(9, 11, 10, 0.88);
-  }
-  @media (max-width: 480px) {
-    .sp-code { display: none; }
-  }
+  .lp-mark circle { fill: none; stroke: #e9e6dc; stroke-opacity: 0.55; stroke-width: 1.1; vector-effect: non-scaling-stroke; }
+  .lp-mark text { font-size: 8px; font-weight: 700; fill: #e9e6dc; fill-opacity: 0; font-stretch: 78%; transition: fill-opacity 300ms; }
+  .lp-mark.is-found circle { stroke: rgb(var(--phosphor)); stroke-opacity: 1; stroke-width: 1.4; }
+  .lp-mark.is-found text { fill-opacity: 0.9; }
+  .lp-mark.is-out.is-found circle { stroke: #f2565c; }
+  .lp-mark.is-out.is-found text { fill: #f2565c; }
+  .lp-tag circle { fill: none; stroke: #c6ff34; stroke-width: 0.9; }
+  .lp-tag line { stroke: #e9e6dc; stroke-width: 0.5; }
+  .lp-tag rect { fill: #e9e6dc; }
+  .lp-tag-n { font-size: 6px; font-weight: 800; fill: #141614; text-anchor: middle; font-stretch: 75%; }
+  .lp-tag-t { font-size: 4.9px; font-weight: 600; fill: #e4e8e2; text-anchor: middle; paint-order: stroke; stroke: #060807; stroke-width: 2.4px; }
+  .lp-tag.is-out circle { stroke: #f2565c; }
+  .lp-tag.is-out .lp-tag-t { fill: #f2565c; }
+  .lp-strike { stroke: #f2565c !important; stroke-width: 0.7 !important; }
+  .lp-ring circle { fill: none; stroke: #e9e6dc; stroke-width: 1.2; vector-effect: non-scaling-stroke; }
+  .lp-ring .lp-rim { stroke-opacity: 0.35; stroke-width: 1; }
+  .lp-ring line { stroke: #e9e6dc; stroke-opacity: 0.5; stroke-width: 0.8; vector-effect: non-scaling-stroke; }
+  .lp-mag { font-size: 8px; font-weight: 600; fill: #e9e6dc; fill-opacity: 0.8; font-stretch: 85%; }
+  .lp-ring { transition: opacity 250ms var(--ease-out); }
+  .lp-backing-open { display: none; }
+  .latent-print.is-open .lp-backing { display: none; }
+  .latent-print.is-open .lp-backing-open { display: inline; }
+  .lp-ring.is-open { opacity: 0; }
 
   /* Exhibit tag: a printed label, bone with black ink, condensed figures. Carries
      the finding's reference number, so it is information, not ornament. */

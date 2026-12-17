@@ -2,32 +2,24 @@
 import { useState } from "react";
 import { signIn } from "next-auth/react";
 import LatentField from "./LatentField";
-import Specimen, { Act, SpecimenFocus } from "./Specimen";
+import LatentPrint, { PrintFocus } from "./LatentPrint";
 import { GithubButton, SourceFooter } from "./SourceLinks";
 import { markSignInStarted } from "@/lib/handoff";
 
 /**
  * Sign-in.
  *
- * One signature: the specimen -- a synthetic exchange examined live, in the
- * app's own vocabulary (Specimen.tsx). The latent ridge field behind it is the
- * room, not a second visual. The pipeline line under the headline follows the
- * specimen's act as it runs, and hovering or focusing a capability below holds
- * the specimen on that act, so the copy and the visual are one statement.
+ * One signature: the latent print (LatentPrint.tsx) -- a fingerprint whose
+ * ridges, under a forensic loupe, turn out to be lines of evidence. The latent
+ * ridge field behind it is the room, not a second visual. Hovering or focusing a
+ * capability below carries the loupe to the finding it concerns, so the copy and
+ * the visual are one statement.
  */
 
 const PIPELINE = ["INGEST", "PARSE", "VERIFY", "CHALLENGE", "VERDICT", "REPORT"];
 
 /** Which pipeline steps a hovered capability covers. REPORT covers two, because
  *  the verdict is what the report is built from. */
-const ACT_STEPS: Record<Act, string[]> = {
-  sweep: ["INGEST"],
-  extract: ["PARSE"],
-  verify: ["VERIFY"],
-  challenge: ["CHALLENGE"],
-  report: ["VERDICT", "REPORT"],
-};
-
 const FOCUS_STEPS: Record<string, string[]> = {
   verify: ["PARSE", "VERIFY"],
   challenge: ["CHALLENGE"],
@@ -35,7 +27,7 @@ const FOCUS_STEPS: Record<string, string[]> = {
 };
 
 /** Short enough to read in the time a visitor actually gives a landing page. */
-const CAPABILITIES: { key: Exclude<SpecimenFocus, null>; label: string; title: string; body: string }[] = [
+const CAPABILITIES: { key: Exclude<PrintFocus, null>; label: string; title: string; body: string }[] = [
   {
     key: "verify",
     label: "Verify",
@@ -60,8 +52,7 @@ const CAPABILITIES: { key: Exclude<SpecimenFocus, null>; label: string; title: s
 ];
 
 export default function SignInGate() {
-  const [focus, setFocus] = useState<SpecimenFocus>(null);
-  const [act, setAct] = useState<Act | null>(null);
+  const [focus, setFocus] = useState<PrintFocus>(null);
 
   return (
     <div className="relative min-h-screen w-full overflow-hidden">
@@ -116,8 +107,6 @@ export default function SignInGate() {
                           ? "text-highlight"
                           : focus
                           ? "text-muted/40"
-                          : act && ACT_STEPS[act].includes(step)
-                          ? "text-text"
                           : "text-muted"
                       }`}
                     >
@@ -171,18 +160,18 @@ export default function SignInGate() {
               <SourceFooter className="sm:hidden mt-4" />
             </div>
 
-            <div className="float-in w-full lg:w-[440px]" style={{ animationDelay: "110ms" }}>
-              <Specimen focus={focus} onAct={setAct} />
-              <p className="mt-3 text-[12px] text-muted">
-                A synthetic exchange, examined the way yours will be.
-                <span className="hidden md:inline"> Point at a step below to hold it there.</span>
+            <div className="float-in w-full max-w-[420px] mx-auto lg:mx-0 lg:w-[420px]" style={{ animationDelay: "110ms" }}>
+              <LatentPrint focus={focus} />
+              <p className="mt-2 text-[12px] text-muted text-center lg:text-left">
+                Every ridge is a line of evidence. <span className="hidden md:inline">Move the loupe over the print.</span>
+                <span className="text-muted/60"> Synthetic.</span>
               </p>
             </div>
           </div>
         </div>
 
-        {/* Hovering or focusing a capability holds the specimen on that act, so the
-            words below and the visual above are one statement. */}
+        {/* Hovering or focusing a capability carries the loupe to it, so the words
+            below and the print above are one statement. */}
         <div className="shrink-0 border-t border-border/50 py-7">
           <div className="w-full max-w-6xl mx-auto grid md:grid-cols-3 gap-x-12 gap-y-7">
             {CAPABILITIES.map((c, i) => (
