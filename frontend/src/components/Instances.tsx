@@ -8,7 +8,7 @@ export function AssetCell({ f, className = "" }: { f: F; className?: string }) {
   const insts = instancesOf(f);
   if (insts.length <= 1) {
     return (
-      <span className={`block truncate text-accent text-xs ${className}`}>
+      <span className={`block truncate font-mono text-[11px] text-muted ${className}`} translate="no">
         {String(f.affected_url || f.affected_host || "")}
       </span>
     );
@@ -22,7 +22,7 @@ export function AssetCell({ f, className = "" }: { f: F; className?: string }) {
       <span className="chip">
         {hosts.length} host{hosts.length === 1 ? "" : "s"} &middot; {insts.length} instances
       </span>{" "}
-      <span className="text-accent">{hosts.slice(0, 2).map((h) => h.replace(/^https?:\/\//, "")).join(", ")}</span>
+      <span className="font-mono text-[11px] text-muted" translate="no">{hosts.slice(0, 2).map((h) => h.replace(/^https?:\/\//, "")).join(", ")}</span>
       {hosts.length > 2 && <span className="text-muted"> +{hosts.length - 2}</span>}
     </span>
   );
@@ -60,7 +60,7 @@ export function InstanceList({ f }: { f: F }) {
             return (
               <tr key={n} className="border-b border-border/40 align-top">
                 <td className="py-1 pr-3 whitespace-nowrap">{(i.affected_host || "").replace(/^https?:\/\//, "")}</td>
-                <td className="py-1 pr-3 break-all text-accent">{i.affected_url}</td>
+                <td className="py-1 pr-3 break-all font-mono text-[11px] text-text/85">{i.affected_url}</td>
                 <td className="py-1 pr-3">{i.http_method}</td>
                 <td className="py-1 pr-3">{i.parameter}</td>
                 <td className={`py-1 ${tone(s)}`}>{s ? s.toLowerCase() : "-"}</td>

@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import Notice from "@/components/Notice";
 import { useSession } from "next-auth/react";
 import { api } from "@/lib/api";
 import { Overview, UsageSummary } from "@/lib/types";
@@ -105,8 +106,8 @@ export default function Dashboard() {
                 <div className="text-[10px] tracking-widest text-muted mb-3">RISK PRIORITY</div>
                 <div className="flex flex-wrap gap-x-9 gap-y-3">
                   <Figure label="Urgent" value={risk.Urgent ?? 0} tone="danger" />
-                  <Figure label="High" value={risk.High ?? 0} tone="warn" />
-                  <Figure label="Moderate" value={risk.Moderate ?? 0} tone="accent" />
+                  <Figure label="High" value={risk.High ?? 0} tone="high" />
+                  <Figure label="Moderate" value={risk.Moderate ?? 0} tone="warn" />
                   <Figure label="Low" value={risk.Low ?? 0} />
                 </div>
               </div>
@@ -119,11 +120,11 @@ export default function Dashboard() {
             {/* Directly under the lead, not three sections down: flagged findings are
                 what should stop a report going out. */}
             {data.qa_flags > 0 && (
-              <p className="measure border-l-2 border-warn/70 pl-3 py-1 text-sm text-warn">
+              <Notice className="measure">
                 {data.qa_flags} finding{data.qa_flags === 1 ? "" : "s"} carry verification flags
                 &mdash; unverified evidence, severity disagreement, or prompt injection. Review
                 before reporting.
-              </p>
+              </Notice>
             )}
           </div>
         </Section>

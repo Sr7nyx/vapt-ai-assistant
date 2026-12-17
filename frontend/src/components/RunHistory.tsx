@@ -59,7 +59,9 @@ export default function RunHistory() {
 
   return (
     <div className="grid gap-4">
-      <table className="w-full text-sm">
+      {/* Scrolls sideways on a phone rather than pushing the page wider. */}
+      <div className="overflow-x-auto pane-scroll -mx-1 px-1">
+      <table className="w-full text-sm min-w-[340px]">
         <thead>
           <tr className="text-muted text-left border-b border-border">
             <th className="font-normal text-[10px] tracking-widest pb-1.5">WHEN</th>
@@ -99,6 +101,7 @@ export default function RunHistory() {
           })}
         </tbody>
       </table>
+      </div>
 
       <p className="text-xs text-muted">
         {rows.length} run{rows.length === 1 ? "" : "s"}, {totalTokens.toLocaleString()} tokens.

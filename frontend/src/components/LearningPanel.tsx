@@ -102,11 +102,11 @@ export default function LearningPanel() {
         </div>
         <p className="measure text-sm mb-3">{data.gaps.recommendation}</p>
         {data.gaps.gaps.length > 0 && (
-          <table className="w-full max-w-2xl text-sm">
+          <table className="w-full max-w-2xl text-sm table-fixed">
             <thead>
               <tr className="text-left text-muted border-b border-border">
                 <th className="font-normal text-[10px] tracking-widest pb-1.5">CLASS</th>
-                <th className="font-normal text-[10px] tracking-widest pb-1.5 text-right">
+                <th className="font-normal text-[10px] tracking-widest pb-1.5 text-right w-28">
                   UNCOVERED
                 </th>
               </tr>

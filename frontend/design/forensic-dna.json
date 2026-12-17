@@ -1,0 +1,236 @@
+{
+  "meta": {
+    "name": "vapt.console — The Examination Bench",
+    "description": "Design DNA for vapt.console, written in the zanwei/design-dna schema. A forensic laboratory rather than a hacker terminal: findings are exhibits, evidence is read under a forensic light, navigation is the case's chain of custody, and nothing issues without a review stamp. Operate-mode product UI for long working sessions, with one persuade-mode surface (sign-in).",
+    "source_references": [
+      "Crime-scene and laboratory practice: numbered evidence tent markers, ABFO No. 2 photographic scale, exhibit labels, chain-of-custody forms, review stamps, forensic light sources (alternate light, 450–530 nm) under which latent traces fluoresce yellow-green",
+      "pbakaus/impeccable — operate vs persuade registers, one authored motion moment, no glow-neon clusters, mono only for real data",
+      "vercel-labs web-design-guidelines — focus, live regions, reduced motion, tabular figures",
+      "lottiefiles motion-design-skill — three motion layers, enter longer than exit, 1/3 rules, shared easing family",
+      "React Bits Topography (latent ridge field), GSAP 3.15 (+ScrambleText), Lenis 1.3"
+    ],
+    "created_at": "2026-12-17",
+    "files": {
+      "tokens": "frontend/tailwind.config.ts, frontend/src/app/globals.css",
+      "navigation": "frontend/src/components/CustodyBar.tsx, frontend/src/lib/stations.ts",
+      "route_transition": "frontend/src/lib/transition.ts + globals.css 'Route change'",
+      "exhibit_lift": "frontend/src/lib/lift.ts",
+      "stamp": "frontend/src/components/VerdictStamp.tsx",
+      "latent_field": "frontend/src/components/LatentField.tsx, frontend/src/components/vendor/Topography.tsx",
+      "smooth_scroll": "frontend/src/components/SmoothScroll.tsx"
+    }
+  },
+
+  "design_system": {
+    "color": {
+      "palette_type": "dark monochrome with a single fluorescent accent and four semantic severity hues",
+      "primary": { "hex": "#a6ec6f", "role": "Forensic-light fluorescence. Primary action fill, confirmed standing, review progress, links, focus ring. Never decorative." },
+      "secondary": { "hex": "#e9e6dc", "role": "Bone. Printed labels only: exhibit tags, case number plate, evidence marker, data bars." },
+      "accent": { "hex": "#c6ff34", "role": "Live highlight. The orb, the leading edge of the light sweep, nothing else." },
+      "neutral": {
+        "scale": ["#0b0d0c", "#090b0a", "#151916", "#1c211d", "#29302b", "#4a534c", "#939b94", "#e4e8e2"],
+        "usage": "bg, evidence well, surface, raised, hairline border, idle node, muted text, text"
+      },
+      "semantic": {
+        "success": "#a6ec6f",
+        "warning": "#ebbd4a",
+        "error": "#f2565c",
+        "info": "#7eaad0",
+        "severity": { "critical": "#f2565c", "high": "#f38a4c", "medium": "#ebbd4a", "low": "#7eaad0", "informational": "#939b94" },
+        "suspect": "#cbbcf3"
+      },
+      "surface": { "background": "#0b0d0c", "card": "#151916", "elevated": "#1c211d" },
+      "contrast_strategy": "A darkened examination room: near-black ground with one overhead lamp (a 4.5% phosphor radial at the top right). Hierarchy comes from text weight and the bone labels, not from tinted panels. Body text #e4e8e2 on #0b0d0c ≈ 15:1; muted #939b94 ≈ 6.6:1.",
+      "measurement": {
+        "k": 8,
+        "sampling": { "method": "deterministic_stratified", "max_pixels": 160000 },
+        "reference": "Findings page, 1440×900, project with 19 findings, measured with design-dna scripts/measure-colors.mjs"
+      },
+      "measured_palette": [
+        { "hex": "#0b0d0c", "coverage": 0.8867, "role": "background" },
+        { "hex": "#212622", "coverage": 0.0653, "role": "selected row / raised surface and hairlines" },
+        { "hex": "#ddded6", "coverage": 0.0147, "role": "text and bone labels" },
+        { "hex": "#585e57", "coverage": 0.0144, "role": "borders and idle controls" },
+        { "hex": "#8b918c", "coverage": 0.0142, "role": "muted text" },
+        { "hex": "#905e33", "coverage": 0.0017, "role": "high-severity antialiasing" },
+        { "hex": "#d8a245", "coverage": 0.0016, "role": "warning / need-review stamp" },
+        { "hex": "#8bc65e", "coverage": 0.0013, "role": "fluorescent accent" }
+      ]
+    },
+
+    "typography": {
+      "type_scale": {
+        "display": { "size": "64px (40 mobile)", "weight": 700, "line_height": 1.0, "tracking": "-0.035em", "width": "108%" },
+        "heading_1": { "size": "22px", "weight": 600, "line_height": 1.2, "tracking": "-0.015em" },
+        "heading_2": { "size": "22px", "weight": 600, "line_height": 1.2, "tracking": "-0.015em" },
+        "heading_3": { "size": "15px", "weight": 600, "line_height": 1.35, "tracking": "-0.005em" },
+        "body": { "size": "14px", "weight": 400, "line_height": 1.5, "tracking": "0" },
+        "body_small": { "size": "13px", "weight": 400, "line_height": 1.45, "tracking": "0" },
+        "caption": { "size": "11.5px", "weight": 400, "line_height": 1.35, "tracking": "0" },
+        "overline": { "size": "10.5px", "weight": 600, "line_height": 1.2, "tracking": "0.09em", "transform": "uppercase", "use": "stage names on the custody line and field labels only" }
+      },
+      "font_families": {
+        "heading": "Archivo Variable (wdth 62–125, wght 100–900), self-hosted via @fontsource-variable",
+        "body": "Archivo Variable",
+        "mono": "JetBrains Mono Variable — only for what is literally code or data: requests, URLs, CWE/CVSS strings, scope"
+      },
+      "font_style_notes": "Archivo's width axis does the work a second display face would: labels that are printed (exhibit numbers, case number, evidence marker, stamp) are condensed to 72–78% width and bold, like die-cut label tape; the sign-in headline is widened to 108%. Figures are tabular wherever they are counted."
+    },
+
+    "spacing": {
+      "base_unit": "4px",
+      "scale": [2, 4, 6, 8, 10, 12, 16, 20, 24, 28, 36, 40, 48, 64],
+      "content_density": "medium-high (operate mode); rows 12px vertical padding, sections 24px apart",
+      "section_rhythm": "Section heads carry more air above (28–36px) than below (12px), then a hairline."
+    },
+
+    "layout": {
+      "grid_system": "Single column capped at 1680px with 20/40px gutters; findings is a 5:7 split (list : bench) at ≥1280px with a sticky, independently scrolling bench.",
+      "max_content_width": "1680px; prose 72ch",
+      "columns": "1 / 2 (findings split) / 3 (sign-in capabilities)",
+      "gutter": "20px mobile, 40px desktop",
+      "breakpoints": { "sm": "640px", "lg": "1024px (custody line shows names)", "xl": "1280px (findings split view)" },
+      "alignment_tendency": "Hard left. Numbers right-aligned in tables. The only centred elements are the evidence marker over its node and captions over the review stretch."
+    },
+
+    "shape": {
+      "border_radius": { "small": "2px", "medium": "4px", "large": "6px", "pill": "999px (scrollbar thumb only)" },
+      "border_usage": "1px hairlines (#29302b) separate; boxes are rare. No side-stripe callouts.",
+      "divider_style": "Full-bleed hairline under the custody bar; row dividers at 70% opacity."
+    },
+
+    "elevation": {
+      "shadow_style": "Almost none. Depth is a frosted bar (blur 12px) and a 1px drop under the evidence marker.",
+      "levels": { "low": "none — hairline", "medium": "backdrop-blur 12px on the custody bar", "high": "modal scrim + 6px radius sheet" },
+      "depth_cues": "Light, not shadow: the overhead lamp, the light sweep, the fluorescence of what is selected."
+    },
+
+    "iconography": {
+      "style": "Minimal authored line icons; the custody line uses 7px diamond nodes instead of icons.",
+      "stroke_weight": "1.6–1.9px on a 24 grid",
+      "size_scale": "13 / 14 / 16 / 20px",
+      "preferred_set": "Hand-authored inline SVG; no icon library."
+    },
+
+    "motion": {
+      "easing": {
+        "instrument": "cubic-bezier(0.65, 0, 0.35, 1) / GSAP power3.inOut — travel: sweep, marker, lift",
+        "out": "cubic-bezier(0.16, 1, 0.3, 1) — arrivals and hovers",
+        "in": "cubic-bezier(0.7, 0, 0.84, 0) — departures",
+        "stamp": "power4.in strike, power2.out settle"
+      },
+      "duration_scale": { "micro": "120–150ms (hover, colour)", "normal": "200–300ms (fades, secondary layer)", "macro": "460–480ms (sweep, marker travel, lift)" },
+      "entrance_pattern": "Revealed under light: the new page is uncovered behind the beam in the direction of travel. Within a page, a primary element travels from where it came from; the rest settles in behind it in reading order (≤200ms total stagger).",
+      "exit_pattern": "The outgoing page stays until the beam reaches it, dimming to 50% as it is covered. Exits are never longer than entrances.",
+      "philosophy": "Rigid instrument. Motion explains provenance (where this came from, which way you moved) and never decorates. One shared easing family for anything that travels; no overshoot except the stamp's impact. Every animation has a reduced-motion path that keeps the information and drops the travel."
+    },
+
+    "components": {
+      "button_style": "Primary: phosphor fill, near-black text, 4px radius, 44px tall on sign-in. Secondary: hairline outline that takes the phosphor on hover. Sentence case.",
+      "input_style": "Dark well (#151916), hairline border, phosphor focus ring 2px offset 2px; native selects themed with a custom chevron.",
+      "card_style": "Avoided. Evidence sits in a .scale-frame — a dark well with ABFO ruler ticks on two edges.",
+      "navigation_pattern": "The custody bar: an upper tier (wordmark, case plate with bone case number and project select, Projects, Settings, Search, account) that scrolls away, and a pinned custody line — Overview ◇ Intake: Analyzer ◇ Import ◇ Examine: Findings ◇ Review: Retest ◇ Issue: Reports — with live counts, a review-progress fill on the Examine→Review stretch, and a bone evidence-marker tent standing on the current station.",
+      "modal_style": "Scrim + raised sheet, 6px radius, scale 0.98→1 in 200ms.",
+      "list_style": "Worst-first exhibit rows: checkbox, bone exhibit tag, severity word, title, standing line, asset cell. Selected row is raised, never outlined.",
+      "component_notes": "The review stamp (double rule, condensed caps, rotated −2.5°) is the only rotated element in the product."
+    }
+  },
+
+  "design_style": {
+    "aesthetic": {
+      "mood": "Quiet, exacting, nocturnal; the calm of a lab at night with one lamp on.",
+      "visual_metaphor": "The examination bench and the chain of custody.",
+      "era_influence": "Contemporary forensic practice and Swiss information design; none of the 1980s terminal costume.",
+      "genre": "Professional instrument UI",
+      "personality_traits": ["precise", "skeptical", "unhurried", "accountable"],
+      "adjectives": ["forensic", "measured", "fluorescent", "printed", "dark-room"]
+    },
+    "visual_language": {
+      "complexity": "Low ornament, high information.",
+      "ornamentation": "Only objects that carry information: exhibit numbers, case number, stage names, ruler ticks on evidence, the stamp.",
+      "whitespace_usage": "Generous between sections, tight within rows.",
+      "visual_weight_distribution": "Weight sits on the bone labels and titles; colour is spent only on severity and standing.",
+      "focal_strategy": "The finding on the bench; the evidence marker in the bar.",
+      "contrast_level": "High for text, low for structure.",
+      "texture_usage": "None in the app (a texture tires the eye over hours); latent ridge lines only on the sign-in ground."
+    },
+    "composition": {
+      "hierarchy_method": "Size + weight + the bone label; colour reserved for meaning.",
+      "balance_type": "Asymmetric, left-anchored.",
+      "flow_direction": "Left to right along the custody line, top to bottom within a page.",
+      "grouping_strategy": "Hairlines and space, not boxes.",
+      "negative_space_role": "Separates stages of work; keeps the bench clear around the exhibit."
+    },
+    "imagery": {
+      "photo_treatment": "None.",
+      "illustration_style": "None; the orb on sign-in is the only figurative element.",
+      "graphic_elements": "Diamond nodes, tent marker, ruler ticks, double-rule stamp, the light band.",
+      "pattern_usage": "Latent ridge field on sign-in and the post-sign-in handoff only.",
+      "image_shape": "n/a"
+    },
+    "interaction_feel": {
+      "feedback_style": "Immediate and textual: toasts in a polite live region, standing written in words.",
+      "hover_behavior": "Text brightens; nodes outline in white; secondary buttons take the phosphor.",
+      "transition_personality": "Instrument-like: firm start, firm stop, no bounce.",
+      "loading_style": "Skeleton rows; cached data shown instantly then refreshed in place.",
+      "microinteraction_density": "Low: four authored moments (sweep, marker, lift, stamp) and one decorative one (case-number scramble)."
+    },
+    "brand_voice_in_ui": {
+      "tone": "Plain, exact, a little dry. Says what is known and what is not.",
+      "formality": "Professional, sentence case.",
+      "cta_style": "Verb + object: 'Add finding', 'Export HTML', 'Record retest'.",
+      "empty_state_approach": "Say what to do next and where: 'Run the Analyzer or import a scanner report to log the first exhibits.'",
+      "error_tone": "Name the failure and the next step; never blame the user."
+    }
+  },
+
+  "visual_effects": {
+    "overview": {
+      "effect_intensity": "Low in the app, medium on sign-in.",
+      "performance_tier": "Mid: CSS View Transitions + GSAP transforms; one WebGL2 canvas only when signed out.",
+      "fallback_strategy": "No View Transitions → keyed .route-in fade. No WebGL2 → plain background. Reduced motion → cross-fades, static marker and stamp, no scramble, no smooth scroll, static ridge field.",
+      "primary_technology": "View Transitions API, GSAP 3.15, Lenis 1.3, WebGL2"
+    },
+    "background_effects": {
+      "type": "Latent ridge field (sign-in, handoff)",
+      "description": "Contour lines seen from directly overhead read as friction ridges. Drawn at ~40% base light so they barely show; the cursor carries a lamp that lifts them ~3× where it passes, with a short trail — the visitor holds the forensic light.",
+      "technology": "React Bits Topography (WebGL2), locally tuned shader lighting",
+      "params": { "color_palette": ["#a6ec6f"], "speed": 0.05, "density": "46 lines, scale 1.6, detail 0.55, tilt 90°", "opacity": "brightness 0.42, base ×0.4, lamp ×3.0", "blend_mode": "normal under a radial vignette to #0b0d0c" }
+    },
+    "particle_systems": { "enabled": false },
+    "3d_elements": { "enabled": false, "description": "The sign-in orb is a pre-existing point-cloud component, unchanged by this system." },
+    "shader_effects": {
+      "enabled": true,
+      "type": "Contour-line fragment shader with cursor lamp",
+      "description": "See background_effects.",
+      "technology": "WebGL2",
+      "params": { "uniforms": "uBrightness, uLamp, uHeat, uColor", "vertex_manipulation": "height-field relief", "fragment_output": "anti-aliased iso-lines", "noise_type": "value noise fBm", "distortion": "slow drift, morph 0.12" }
+    },
+    "scroll_effects": {
+      "parallax": { "enabled": false },
+      "scroll_triggered_animations": { "enabled": false },
+      "scroll_morphing": { "enabled": true, "description": "The custody bar's upper tier scrolls away (sticky with negative top) and the custody line stays pinned — pure CSS. Page scroll is smoothed by Lenis on GSAP's ticker; nested panes scroll natively." }
+    },
+    "text_effects": {
+      "type": "Scramble on the case number",
+      "description": "When the case changes, its number resolves through digits for 0.5s, as if re-read off the file. Decorative; skipped under reduced motion.",
+      "technology": "GSAP ScrambleTextPlugin",
+      "params": { "split_strategy": "characters", "animation_per_unit": "digit substitution", "stagger": "revealDelay 0.1s", "effect_style": "chars 0–9 only" }
+    },
+    "cursor_effects": { "enabled": true, "type": "Forensic lamp (sign-in only)", "description": "No custom cursor; the cursor's position lights the ridge field.", "params": { "shape": "soft radial", "size": "mouseRadius 1.15", "blend_mode": "additive in-shader", "trail": 0.55 } },
+    "page_transitions": {
+      "type": "Forensic light sweep",
+      "description": "A 240px band of fluorescence — bright leading edge, soft trailing glow — crosses the workspace in the direction of travel along the custody line. The new page is clipped to the area behind the beam, the old page to the area ahead of it, both on the instrument easing over 480ms, so the beam is the boundary. Moves off the line cross-fade in 200ms. The custody bar is excluded from the snapshot and shown live, so the evidence marker is seen travelling (lifted 5px mid-move) in the same beat.",
+      "technology": "View Transitions API pseudo-elements; the band exists only in the incoming snapshot",
+      "params": { "duration": "480ms", "easing": "cubic-bezier(0.65,0,0.35,1)", "band": "linear-gradient phosphor 0→5%→16%, highlight 90% edge", "blend_mode": "screen" }
+    },
+    "signature_moments": [
+      "Light sweep between stages",
+      "Evidence marker carried along the custody line",
+      "Exhibit lift from list row to bench (flying copies, 460ms) → record settles (≤200ms stagger) → stamp strikes at +420ms",
+      "Review-progress fill on the Examine→Review stretch (700ms, power2.out) when counts arrive",
+      "Latent ridges fluorescing under the cursor on sign-in"
+    ],
+    "composite_notes": "Three motion layers per the motion-design skill: primary (sweep, lift, marker), secondary (record settle, progress fill), ambient (ridge drift on sign-in only). At most one primary moment runs at a time. Nothing animates on page load inside the app beyond the sweep that brought you there."
+  }
+}

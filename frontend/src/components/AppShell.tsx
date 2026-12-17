@@ -1,9 +1,10 @@
 "use client";
 import { useSession, signOut } from "next-auth/react";
 import { usePathname, useRouter } from "next/navigation";
-import { ReactNode, useCallback, useEffect, useState } from "react";
-import TopNav from "./TopNav";
-import StatusLine from "./StatusLine";
+import { ReactNode, useCallback, useEffect, useLayoutEffect, useState } from "react";
+import CustodyBar from "./CustodyBar";
+import SmoothScroll from "./SmoothScroll";
+import { interceptLinks, settleTransition, supportsViewTransitions } from "@/lib/transition";
 import CommandPalette from "./CommandPalette";
 import SignInGate from "./SignInGate";
 import SessionHandoff from "./SessionHandoff";
@@ -86,6 +87,18 @@ export default function AppShell({ children }: { children: ReactNode }) {
     }
   }, [status, pathname, router]);
 
+  // Route changes run as a slide change where the browser supports View
+  // Transitions. The pending transition is released once the new route has
+  // rendered, before paint.
+  const [vt, setVt] = useState(false);
+  useEffect(() => {
+    setVt(supportsViewTransitions());
+    return interceptLinks(router);
+  }, [router]);
+  useLayoutEffect(() => {
+    settleTransition();
+  }, [pathname]);
+
   // Hooks above this line run on every render, before any early return.
 
   // The handoff belongs to a completed sign-in and nothing else.
@@ -108,19 +121,25 @@ export default function AppShell({ children }: { children: ReactNode }) {
     return <SignInGate />;
   }
   return (
-    <div className="min-h-screen flex flex-col">
-      <TopNav onSignOut={endSession} />
-      <StatusLine />
-      {/* Full-bleed. A centred max-width column is the shape of a marketing page,
-          not a console: finding tables and evidence panes need the width, and
-          capping it at 1024px is what makes an application look templated. The
-          cap here is generous and exists only to stop line lengths becoming
-          unreadable on ultrawide displays. */}
-      {/* Keyed on the route so each navigation replays the entrance. Without the
-          key React reuses the node and the transition only ever runs once. */}
-      <main key={pathname} className="route-in app-col flex-1 min-w-0 py-5">
-        {children}
+    <div className="min-h-screen">
+      <SmoothScroll />
+      <CustodyBar onSignOut={endSession} />
+      {/* The workspace: everything under the custody bar. Named for the view
+          transition, so it is the part the light sweeps across on a route change
+          while the bar stays put. Without View Transitions it falls back to a
+          short keyed entrance. */}
+      <main
+        id="main"
+        key={pathname}
+        tabIndex={-1}
+        className={`min-w-0 focus:outline-none ${vt ? "" : "route-in"}`}
+        style={{ viewTransitionName: "workspace" }}
+      >
+        <div className="app-col py-7 lg:py-10">{children}</div>
       </main>
+      {/* The forensic light that leads the reveal. Inert and invisible except as
+          part of a route transition (see transition.ts and globals.css). */}
+      <div className="sweep-band" aria-hidden="true" />
       <Onboarding />
       <CommandPalette />
       {secondsLeft !== null && (

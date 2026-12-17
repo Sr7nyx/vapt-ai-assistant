@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import ShaderField from "./ShaderField";
+import LatentField from "./LatentField";
 import { motionReduced } from "@/lib/motion";
 
 /**
@@ -52,7 +52,7 @@ export default function SessionHandoff({ email }: { email?: string }) {
     <div className="relative min-h-screen w-full overflow-hidden">
       {/* The same field the sign-in page uses, so the two screens are visibly the
           same application rather than a loader borrowed from somewhere else. */}
-      {!reduced && <ShaderField />}
+      <LatentField />
       <div
         className="pointer-events-none absolute inset-0"
         style={{ background: "radial-gradient(1200px 800px at 50% 45%, transparent, rgba(10,14,12,0.95))" }}

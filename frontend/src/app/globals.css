@@ -2,79 +2,230 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * The examination bench.
+ *
+ * A forensic laboratory, not a terminal. Findings are exhibits; evidence is read
+ * under a forensic light in a darkened room, where traces fluoresce yellow-green;
+ * nothing leaves the lab without a second examiner's review. The interface takes
+ * its vocabulary from that world -- exhibit tags, the photographic scale, the
+ * review stamp -- and its restraint from the fact that people work in it for hours.
+ *
+ * Typography is Archivo for everything a person reads and operates. Monospace is
+ * reserved for what is literally code or data: requests, URLs, identifiers.
+ */
+
 :root {
   color-scheme: dark;
-  /* One knob for the phosphor. Swap this to #e5a04c for amber or #5fb3ac for the
-     previous teal; every accent in the interface follows. */
-  --phosphor: 126, 231, 135;
-  /* The live/active highlight. Used for the cursor, the current selection and the
-     orb -- never for structure, which stays on the calmer phosphor. */
+  /* The fluorescence. Swap the triplet and every accent tint follows. */
+  --phosphor: 166, 236, 111;
+  /* The live highlight: the orb and the cursor only. */
   --highlight: 198, 255, 52;
-}
-
-body {
-  /* Two very wide washes and nothing else. No repeating pattern: fine, regular
-     texture is what makes a dark interface tiring to read for long stretches, and
-     on a scaled display it beats against the pixel grid and shimmers. These are
-     large enough to read as depth rather than as detail. */
-  background:
-    radial-gradient(1400px 900px at 88% -20%, rgba(var(--phosphor), 0.055), transparent 62%),
-    radial-gradient(1100px 800px at 5% 105%, rgba(var(--phosphor), 0.03), transparent 60%),
-    #0a0e0c;
-  background-attachment: fixed;
-  color: #cfe0d2;
-  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
-  font-variant-ligatures: none;
-  -webkit-font-smoothing: antialiased;
-}
-
-
-
-/* A thin phosphor scrollbar. The default chrome scrollbar is the loudest piece of
-   operating-system furniture on the page and undoes a dark, dense theme instantly.
-   Firefox gets the standard properties; Chromium and Safari get the pseudo-element
-   rules below. */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(var(--phosphor), 0.22) transparent;
-}
-*::-webkit-scrollbar {
-  width: 9px;
-  height: 9px;
-}
-*::-webkit-scrollbar-track {
-  background: transparent;
-}
-*::-webkit-scrollbar-thumb {
-  background: rgba(var(--phosphor), 0.18);
-  border-radius: 999px;
-  border: 2px solid transparent;
-  background-clip: content-box;
-}
-*::-webkit-scrollbar-thumb:hover {
-  background: rgba(var(--phosphor), 0.42);
-  background-clip: content-box;
-}
-*::-webkit-scrollbar-corner {
-  background: transparent;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  /* Height of the pinned custody line, for anything else that sticks. */
+  --custody-pin: 60px;
 }
 
 html {
-  /* Smooth anchor and programmatic scrolling. Guarded, because forcing smooth
-     scroll on someone who has asked for reduced motion can trigger nausea. */
+  /* Smooth anchor and programmatic scrolling, guarded for reduced motion. */
   scroll-behavior: smooth;
+  -webkit-tap-highlight-color: rgba(var(--phosphor), 0.12);
 }
 html[data-motion="reduced"] { scroll-behavior: auto; }
 @media (prefers-reduced-motion: reduce) {
   html[data-motion="system"] { scroll-behavior: auto; }
 }
+/* Lenis owns page scrolling while it runs; native smooth scrolling would fight it. */
+html.lenis, html.lenis body { height: auto; }
+.lenis.lenis-smooth { scroll-behavior: auto !important; }
+.lenis.lenis-stopped { overflow: clip; }
+/* Desktop pages do not rubber-band; touch keeps pull-to-refresh. */
+@media (pointer: fine) {
+  html { overscroll-behavior: none; }
+}
 
-/* Momentum scrolling inside panes on touch, and stop a scrolled pane from
-   dragging the whole page once it hits its end. */
+body {
+  /* One overhead lamp, nothing else. A fine repeating texture is what makes a
+     dark interface tiring over long sessions, so the room stays plain. */
+  background:
+    radial-gradient(1200px 760px at 78% -18%, rgba(var(--phosphor), 0.045), transparent 64%),
+    #0b0d0c;
+  background-attachment: fixed;
+  color: #e4e8e2;
+  font-family: "Archivo Variable", Archivo, ui-sans-serif, system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  font-feature-settings: "ss01", "tnum" 0;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  touch-action: manipulation;
+}
+
+/* Browser surfaces, themed rather than left at their defaults. */
+::selection { background: rgba(var(--phosphor), 0.28); color: #f4f7f1; }
+* { caret-color: rgb(var(--phosphor)); }
+:focus-visible {
+  outline: 2px solid rgba(var(--phosphor), 0.85);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+a { text-underline-offset: 3px; text-decoration-thickness: 1px; }
+h1, h2, h3 { text-wrap: balance; }
+p { text-wrap: pretty; }
+code, kbd, samp, pre { font-family: "JetBrains Mono Variable", ui-monospace, Menlo, monospace; font-variant-ligatures: none; }
+/* Windows renders native option lists light unless told otherwise. */
+select, option { background-color: #151916; color: #e4e8e2; }
+
+/* A thin scrollbar in the bench's own colours. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(233, 230, 220, 0.16) transparent;
+}
+*::-webkit-scrollbar { width: 9px; height: 9px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb {
+  background: rgba(233, 230, 220, 0.14);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(233, 230, 220, 0.3);
+  background-clip: content-box;
+}
+*::-webkit-scrollbar-corner { background: transparent; }
+
+/* Momentum scrolling inside panes on touch; a pane that hits its end does not
+   drag the page with it. */
 .pane-scroll {
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
 }
+
+/* ---------------------------------------------------------------------------
+   Route change: the forensic light sweep.
+
+   An examiner reads a surface by passing a forensic light across it; what is
+   there shows up as the beam goes by. Changing page does the same: a band of
+   that light crosses the workspace in the direction of travel along the custody
+   line, and the new page is revealed in its wake. Done with the View Transitions
+   API, so the browser snapshots both states and nothing re-lays-out mid-move.
+
+   The custody bar has its own transition name and no animation -- it is shown
+   live, so the evidence marker can be seen travelling in the same beat.
+
+   Browsers without the API navigate normally, with the .route-in entrance below.
+   --------------------------------------------------------------------------- */
+:root {
+  --ease-instrument: cubic-bezier(0.65, 0, 0.35, 1);
+  --travel: 480ms;
+}
+::view-transition-old(root),
+::view-transition-new(root) { animation: none; }
+
+::view-transition-group(custody) { animation: none; z-index: 3; }
+::view-transition-old(custody) { display: none; }
+::view-transition-new(custody) { animation: none; }
+
+/* Off the line: a plain, short cross-fade. */
+::view-transition-group(workspace) { animation-duration: 200ms; }
+::view-transition-old(workspace) { animation: fade 140ms linear reverse both; }
+::view-transition-new(workspace) { animation: fade 200ms var(--ease-out) both; }
+
+/* Along the line: the reveal follows the light. The outgoing page dims as the
+   beam reaches it rather than vanishing ahead of it. */
+html[data-sweep="fwd"]::view-transition-group(workspace),
+html[data-sweep="back"]::view-transition-group(workspace) { animation-duration: var(--travel); }
+/* The outgoing page exists only ahead of the beam (pages have no background of
+   their own, so it would otherwise show through the revealed side), and dims as
+   the beam nears. */
+html[data-sweep="fwd"]::view-transition-old(workspace) {
+  animation: cover-fwd var(--travel) var(--ease-instrument) both;
+}
+html[data-sweep="back"]::view-transition-old(workspace) {
+  animation: cover-back var(--travel) var(--ease-instrument) both;
+}
+html[data-sweep="fwd"]::view-transition-new(workspace) {
+  animation: reveal-fwd var(--travel) var(--ease-instrument) both;
+}
+html[data-sweep="back"]::view-transition-new(workspace) {
+  animation: reveal-back var(--travel) var(--ease-instrument) both;
+}
+@keyframes cover-fwd {
+  from { clip-path: inset(0 0 0 0); }
+  to { clip-path: inset(0 0 0 100%); opacity: 0.5; }
+}
+@keyframes cover-back {
+  from { clip-path: inset(0 0 0 0); }
+  to { clip-path: inset(0 100% 0 0); opacity: 0.5; }
+}
+@keyframes reveal-fwd { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes reveal-back { from { clip-path: inset(0 0 0 100%); } to { clip-path: inset(0 0 0 0); } }
+
+/* The band. Exists only in the incoming snapshot; its leading edge is the
+   reveal's edge, so the two must share duration and easing. */
+.sweep-band { display: none; }
+html[data-sweep="fwd"] .sweep-band,
+html[data-sweep="back"] .sweep-band {
+  display: block;
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 240px;
+  height: 100vh;
+  pointer-events: none;
+  view-transition-name: sweep;
+  background: linear-gradient(90deg,
+    rgba(var(--phosphor), 0) 0%,
+    rgba(var(--phosphor), 0.05) 55%,
+    rgba(var(--phosphor), 0.16) 93%,
+    rgba(var(--highlight), 0.9) 99.4%,
+    rgba(var(--highlight), 0) 100%);
+}
+/* Mirrored by its gradient, not a transform: a view transition folds an
+   element's transform into its geometry, which would reverse the travel too. */
+html[data-sweep="back"] .sweep-band {
+  background: linear-gradient(270deg,
+    rgba(var(--phosphor), 0) 0%,
+    rgba(var(--phosphor), 0.05) 55%,
+    rgba(var(--phosphor), 0.16) 93%,
+    rgba(var(--highlight), 0.9) 99.4%,
+    rgba(var(--highlight), 0) 100%);
+}
+::view-transition-group(sweep) { animation: none; z-index: 2; }
+::view-transition-new(sweep) { mix-blend-mode: screen; }
+html[data-sweep="fwd"]::view-transition-new(sweep) {
+  animation: band-fwd var(--travel) var(--ease-instrument) both;
+}
+html[data-sweep="back"]::view-transition-new(sweep) {
+  animation: band-back var(--travel) var(--ease-instrument) both;
+}
+@keyframes band-fwd {
+  0% { transform: translateX(-240px); opacity: 1; }
+  82% { opacity: 1; }
+  100% { transform: translateX(calc(100vw - 240px)); opacity: 0; }
+}
+@keyframes band-back {
+  0% { transform: translateX(100vw); opacity: 1; }
+  82% { opacity: 1; }
+  100% { transform: translateX(0); opacity: 0; }
+}
+
+/* Reduced motion keeps the swap legible -- a short cross-fade -- with no travel
+   and no light. */
+html[data-motion="reduced"]::view-transition-old(workspace),
+html[data-motion="reduced"]::view-transition-new(workspace) { animation: fade 120ms linear both; clip-path: none; }
+html[data-motion="reduced"]::view-transition-old(workspace) { animation-direction: reverse; }
+html[data-motion="reduced"] .sweep-band { display: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  html[data-motion="system"]::view-transition-old(workspace),
+  html[data-motion="system"]::view-transition-new(workspace) { animation: fade 120ms linear both; clip-path: none; }
+  html[data-motion="system"]::view-transition-old(workspace) { animation-direction: reverse; }
+  html[data-motion="system"] .sweep-band { display: none !important; }
+}
+@keyframes fade { from { opacity: 0; } }
 
 @keyframes fadeIn {
   from { opacity: 0; transform: translateY(6px); }
@@ -89,7 +240,7 @@ html[data-motion="reduced"] { scroll-behavior: auto; }
   to { opacity: 1; transform: none; }
 }
 @keyframes routeIn {
-  from { opacity: 0; transform: translateY(4px); }
+  from { opacity: 0; transform: translateX(10px); }
   to { opacity: 1; transform: none; }
 }
 @keyframes growWidth {
@@ -118,340 +269,370 @@ html[data-motion="reduced"] { scroll-behavior: auto; }
 }
 
 @layer components {
-  /* Inputs match the running interface: flat, hairline, monospace, with the
-     phosphor showing only on focus. */
-  .input {
-    @apply bg-bg/70 border border-border rounded-md px-3 py-2 text-sm outline-none w-full transition-colors font-mono;
+  .skip-link {
+    @apply sr-only;
   }
-  .input::placeholder {
-    @apply text-muted/50;
-  }
-  .input:hover:not(:focus):not(:disabled) {
-    @apply border-border/80;
-    background-color: rgba(var(--phosphor), 0.02);
-  }
-  .input:focus {
-    @apply border-accent;
-    box-shadow: inset 2px 0 0 rgba(var(--phosphor), 0.85);
-  }
-  .input:disabled {
-    @apply opacity-60 cursor-not-allowed;
+  .skip-link:focus {
+    @apply not-sr-only fixed left-3 top-3 z-[100] bg-accent text-black px-3 py-2 text-sm font-semibold rounded;
   }
 
-  /* A native select renders the operating system's own arrow, which is the single
-     most out-of-place element on a themed dark page -- grey, chunky, and a
-     different shape on every platform. Replaced with a phosphor chevron. */
+  /* -------------------------------------------------------------------------
+     Form controls. A lab form: hairline fields, the label above, the
+     fluorescence only where the person is working.
+     ------------------------------------------------------------------------- */
+  .input {
+    @apply bg-surface border border-border rounded px-3 py-2 text-sm w-full text-text;
+    transition: border-color 150ms var(--ease-out), background-color 150ms var(--ease-out), box-shadow 150ms var(--ease-out);
+  }
+  .input::placeholder { @apply text-muted/60; }
+  .input:hover:not(:focus):not(:disabled) { border-color: #3a423c; }
+  .input:focus { outline: none; border-color: rgba(var(--phosphor), 0.75); box-shadow: 0 0 0 3px rgba(var(--phosphor), 0.12); }
+  .input:focus-visible { outline: none; }
+  .input:disabled { @apply opacity-60 cursor-not-allowed; }
+  textarea.input { @apply leading-relaxed; }
+
   select.input {
     @apply appearance-none pr-8 cursor-pointer;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6' fill='none' stroke='%237ee787' stroke-width='1.4'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6' fill='none' stroke='%23939b94' stroke-width='1.5'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
-    background-position: right 0.7rem center;
+    background-position: right 0.75rem center;
     background-size: 10px 6px;
   }
 
-  /* Dense inline field for a configuration strip: the label sits above a compact
-     control, several to a row, so settings take one band instead of six. */
-  .field-inline {
-    @apply grid gap-1 min-w-0;
-  }
-  .field-inline > span {
-    @apply text-[10px] tracking-widest text-muted;
-  }
-  .field-inline .input {
-    @apply py-1.5 text-xs;
-  }
+  /* Dense field for a configuration strip: a printed field label over a compact
+     control. Small capitals are the form's own voice, used for field labels only
+     -- never as a kicker above a heading. */
+  .field-inline { @apply grid gap-1 min-w-0; }
+  .field-inline > span { @apply text-[11px] font-semibold uppercase tracking-[0.06em] text-muted; }
+  .field-inline .input { @apply py-1.5 text-[13px]; }
 
-  /* File drop target, styled as an affordance rather than a bordered box. */
   .dropzone {
-    @apply rounded-md border border-dashed border-border px-3 py-2.5 text-xs text-muted text-center cursor-pointer transition-colors;
+    @apply rounded border border-dashed border-border px-3 py-3 text-[13px] text-muted text-center cursor-pointer;
+    transition: border-color 150ms var(--ease-out), color 150ms var(--ease-out), background-color 150ms var(--ease-out);
   }
-  .dropzone:hover {
-    @apply border-accent/60 text-text;
-    background-color: rgba(var(--phosphor), 0.03);
-  }
+  .dropzone:hover { @apply text-text; border-color: rgba(var(--phosphor), 0.5); background-color: rgba(var(--phosphor), 0.03); }
 
-  /* Interactive elements are bracketed, the way a terminal marks an actionable
-     token. Buttons whose label is an icon opt out with .btn-icon. */
+  /* -------------------------------------------------------------------------
+     Buttons. The primary action is filled with the fluorescence; everything
+     else is a hairline that firms up under the pointer.
+     ------------------------------------------------------------------------- */
   .btn {
-    @apply bg-transparent border border-accent text-accent px-3.5 py-1.5 rounded-md text-sm tracking-wide transition-all
-           hover:bg-accent hover:text-black active:scale-[0.98] disabled:opacity-40 disabled:active:scale-100;
+    @apply inline-flex items-center justify-center gap-2 bg-accent text-[#0b0d0c] font-semibold px-4 py-2 rounded text-sm;
+    transition: background-color 150ms var(--ease-out), transform 100ms var(--ease-out), opacity 150ms;
   }
-  /* A secondary control sat at text-sm -- the same size as the primary .btn -- so
-     "small" was only smaller in padding. Row actions now match the text they sit
-     beside, and a disabled one no longer offers a hover it cannot honour. */
-  .btn-sm {
-    @apply border border-border text-xs px-2.5 py-1 rounded-md tracking-wide transition-all
-           active:scale-[0.98] disabled:opacity-40 disabled:active:scale-100;
-  }
-  .btn-sm:hover:not(:disabled) {
-    @apply border-accent text-accent;
-  }
-  .btn-sm:disabled {
-    @apply cursor-default;
-  }
+  .btn:hover:not(:disabled) { background-color: #bcf58f; }
+  .btn:active:not(:disabled) { transform: translateY(1px); }
+  .btn:disabled { @apply opacity-40 cursor-not-allowed; }
+
+  .btn-sm,
   .btn-sm-danger {
-    @apply border border-border text-xs px-2.5 py-1 rounded-md tracking-wide transition-all
-           active:scale-[0.98] disabled:opacity-40;
+    @apply inline-flex items-center justify-center gap-1.5 border border-border bg-surface/60 text-[13px] font-medium px-3 py-1.5 rounded text-text;
+    transition: border-color 150ms var(--ease-out), color 150ms var(--ease-out), background-color 150ms var(--ease-out), transform 100ms var(--ease-out);
   }
-  .btn-sm-danger:hover:not(:disabled) {
-    @apply border-danger text-danger;
-  }
-  .btn:not(.btn-icon)::before,
-  .btn-sm:not(.btn-icon)::before,
-  .btn-sm-danger:not(.btn-icon)::before {
-    content: "[";
-    @apply opacity-60 mr-0.5;
-  }
-  .btn:not(.btn-icon)::after,
-  .btn-sm:not(.btn-icon)::after,
-  .btn-sm-danger:not(.btn-icon)::after {
-    content: "]";
-    @apply opacity-60 ml-0.5;
-  }
+  .btn-sm:hover:not(:disabled) { border-color: rgba(var(--phosphor), 0.6); color: rgb(var(--phosphor)); background-color: rgba(var(--phosphor), 0.04); }
+  .btn-sm-danger:hover:not(:disabled) { @apply border-danger text-danger; background-color: rgba(242, 86, 92, 0.06); }
+  .btn-sm:active:not(:disabled),
+  .btn-sm-danger:active:not(:disabled) { transform: translateY(1px); }
+  .btn-sm:disabled,
+  .btn-sm-danger:disabled { @apply opacity-40 cursor-not-allowed; }
+  /* Icon-only buttons keep a square hit target. */
+  .btn-icon { @apply px-2; }
 
-  /* A panel, not a marketing card. Tight radius and modest padding: the generous
-     rounded box with airy padding is the shape of a landing page, and repeating it
-     for every group is what makes an interface read as templated. */
-  /* One column for the whole application, chrome and content alike, so their
-     edges line up.
+  /* -------------------------------------------------------------------------
+     Layout.
+     ------------------------------------------------------------------------- */
+  .app-col { @apply w-full mx-auto px-5 lg:px-10 max-w-[1680px]; }
+  /* Grid items default to min-width:auto, so one wide row (a status line, a bar
+     with a fixed track) would stretch its whole section past a phone's width.
+     In the workspace they may shrink; their content wraps or scrolls inside. */
+  #main .grid > * { min-width: 0; }
+  .measure { max-width: 72ch; }
 
-     No max-width. The cap existed to stop elements stretching across a wide
-     screen, but that is now handled where it belongs -- on the elements
-     themselves, which are sized to their content, and on prose, which is capped
-     by .measure. With those in place an outer cap only strands empty margins on
-     both sides of a page that is already correctly laid out. */
-  .app-col {
-    @apply w-full mx-auto px-6 lg:px-8;
+  /* Section: a heading and a hairline, more air above than below. */
+  .sec-head {
+    @apply flex flex-wrap items-baseline gap-x-4 gap-y-2 border-b border-border pb-2.5 mb-5;
   }
+  .sec-title { @apply text-[15px] font-semibold text-text tracking-[-0.005em]; }
+  .sec-note { @apply text-[13px] text-muted min-w-0; }
 
-  /* Long-form text stays readable regardless of how wide the window is. Data can
-     fill the space; a paragraph spanning 2000px cannot be read. */
-  .measure {
-    max-width: 78ch;
-  }
-
-  /* Glass means ELEVATION, and only elevation.
-   *
-   * Frosted depth and flat terminal density are opposed aesthetics, and applying
-   * glass everywhere produces neither. The rule that makes them coexist is the one
-   * Apple uses: glass is for surfaces that FLOAT above content -- sheets, palettes,
-   * popovers, toasts -- never for the content itself. A findings table rendered on
-   * frosted glass is harder to read for no gain; a command palette on it reads
-   * instantly as "this is above the page".
-   *
-   * So: page content stays flat and dense. Anything that hovers gets .glass.
-   */
+  /* Glass means elevation, and only elevation: palettes, sheets, toasts. */
   .glass {
-    background: rgba(26, 37, 30, 0.72);
-    backdrop-filter: blur(22px) saturate(150%);
-    -webkit-backdrop-filter: blur(22px) saturate(150%);
-    border: 1px solid rgba(var(--phosphor), 0.14);
-    /* The hairline along the top edge is what actually sells glass: it reads as
-       light catching a bevel. Without it, translucency alone just looks faded. */
+    background: rgba(21, 25, 22, 0.84);
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    border: 1px solid rgba(233, 230, 220, 0.09);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.07),
-      inset 0 0 0 1px rgba(255, 255, 255, 0.02),
-      0 24px 60px -20px rgba(0, 0, 0, 0.75);
+      inset 0 1px 0 rgba(255, 255, 255, 0.05),
+      0 24px 60px -24px rgba(0, 0, 0, 0.8),
+      0 2px 6px rgba(0, 0, 0, 0.35);
   }
-
-  /* Backdrop blur is not universal, and without it the panel is merely
-     semi-transparent, which is unreadable over dense text. Fall back to opaque. */
   @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    .glass {
-      background: #1a251e;
-    }
+    .glass { background: #151916; }
   }
-
-  /* A dimmer for whatever the glass floats over. Paired with .glass so the two
-     always agree about how much of the page shows through. */
   .glass-scrim {
-    background: rgba(4, 8, 6, 0.55);
+    background: rgba(5, 6, 5, 0.6);
     backdrop-filter: blur(2px);
     -webkit-backdrop-filter: blur(2px);
   }
 
-  .card {
-    @apply bg-surface/60 border border-border rounded-lg p-3.5 transition-all;
-  }
-  .card-hover {
-    @apply hover:border-accent/40;
-  }
+  .card { @apply bg-surface border border-border rounded p-4; }
+  .card-hover { transition: border-color 150ms var(--ease-out); }
+  .card-hover:hover { border-color: #3a423c; }
+
   .chip {
-    @apply inline-block text-xs px-1.5 py-0.5 rounded-lg border border-border text-muted tracking-wide;
+    @apply inline-flex items-center gap-1 text-[12px] font-medium leading-none px-1.5 py-[5px] rounded-sm border border-border text-muted whitespace-nowrap;
   }
 
-  /* `> SECTION` headings, the shell-prompt convention. */
-  .term-h::before {
-    content: "> ";
-    @apply text-accent;
-  }
-  .term-h {
-    @apply uppercase tracking-widest text-sm;
-  }
+  /* Retired: the `> PROMPT` heading. Kept as a plain small heading so any
+     remaining use reads as a label rather than a shell prompt. */
+  .term-h { @apply text-[13px] font-semibold text-text; }
 
-  /* The dense status line: label/value pairs separated by pipes. */
   .statstrip {
-    @apply flex flex-wrap items-center gap-x-4 gap-y-1 text-xs tracking-wide border border-border rounded-lg px-3 py-2 bg-surface/60;
+    @apply flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] border border-border rounded px-3 py-2 bg-surface;
   }
-  .statstrip .sep {
-    @apply text-border select-none;
+  .statstrip .sep { @apply text-border select-none; }
+
+  .no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+
+  /* -------------------------------------------------------------------------
+     The world's own objects.
+     ------------------------------------------------------------------------- */
+
+  /* -------------------------------------------------------------------------
+     The custody bar. See CustodyBar.tsx.
+
+     Sticky with a negative top equal to the upper tier's height: the tier scrolls
+     away with the page and the custody line stays pinned, with no script.
+     ------------------------------------------------------------------------- */
+  .custody {
+    --tier-h: 46px;
+    position: sticky;
+    top: calc(-1 * var(--tier-h));
+    z-index: 30;
+    background: rgba(11, 13, 12, 0.86);
+    backdrop-filter: blur(12px) saturate(1.1);
+    -webkit-backdrop-filter: blur(12px) saturate(1.1);
+  }
+  .custody-tier {
+    @apply flex items-center gap-4;
+    height: var(--tier-h);
+  }
+  .case-plate { @apply flex items-center gap-3; }
+  .case-no {
+    @apply inline-flex items-center bg-bone text-[#141614] rounded-sm px-1.5 h-[20px] text-[12px] font-bold tabular-nums shrink-0;
+    font-stretch: 78%;
+    letter-spacing: 0.03em;
+    min-width: 5.6em;
+    justify-content: center;
+  }
+  .search-btn {
+    @apply inline-flex items-center gap-2 rounded border border-border px-2.5 h-[28px] text-[13px] text-muted;
+    transition: color 150ms var(--ease-out), border-color 150ms var(--ease-out);
+  }
+  .search-btn:hover { @apply text-text; border-color: #3a423c; }
+  .search-btn kbd { @apply text-[11px] text-muted/80 ml-1; font-family: inherit; }
+
+  /* The rule under the bar is the hairline that the line's own segments sit in
+     front of; the bar has no box of its own. */
+  .custody-rule { border-top: 1px solid rgba(41, 48, 43, 0.6); border-bottom: 1px solid #29302b; }
+
+  .custody-line {
+    @apply relative flex flex-1 items-center min-w-0;
+    height: 58px;
+    padding-top: 6px;
+  }
+  .station-wrap { @apply relative flex items-center h-full shrink-0; }
+  .station {
+    @apply relative flex items-center gap-1.5 h-full text-[14px] text-muted whitespace-nowrap;
+    transition: color 150ms var(--ease-out);
+  }
+  .station:hover { @apply text-text; }
+  .station.is-on { @apply text-text font-semibold; }
+  /* Every node sits in a slot as wide as the marker, so the marker never covers
+     a label when it stands in for the node. */
+  .node-slot { @apply flex items-center justify-center w-[22px] h-full shrink-0; }
+  .station .node {
+    @apply block w-[7px] h-[7px] border border-[#4a534c] bg-bg;
+    transform: rotate(45deg);
+    transition: border-color 150ms var(--ease-out), opacity 150ms;
+  }
+  .station:hover .node { border-color: #e4e8e2; }
+  .station.is-on .node { opacity: 0; }
+  .station .count { @apply text-[12px] font-normal text-muted tabular-nums; }
+  .station-note {
+    @apply absolute left-[28px] top-[39px] text-[11.5px] text-muted whitespace-nowrap pointer-events-none;
+  }
+  .connector {
+    @apply flex flex-1 items-center gap-2.5 mx-3;
+    min-width: 16px;
+  }
+  .connector .seg { @apply relative flex-1 h-px bg-border; }
+  /* Review is the stretch that carries data, so it is given the room for it. */
+  .connector-review { flex-grow: 2.6; min-width: 150px; }
+  /* The stage a station opens is named on the line, just before it. */
+  .stage-label {
+    @apply shrink-0 text-[10.5px] font-semibold uppercase text-muted/60 whitespace-nowrap;
+    letter-spacing: 0.09em;
+  }
+  .connector-fill {
+    @apply absolute inset-0 origin-left;
+    background: rgb(var(--phosphor));
+    box-shadow: 0 0 6px rgba(var(--phosphor), 0.45);
+  }
+  .connector-note {
+    @apply absolute left-1/2 -translate-x-1/2 bottom-[7px] text-[11.5px] text-muted whitespace-nowrap tabular-nums;
   }
 
-
-  /* The tab strip scrolls on narrow screens; a visible scrollbar there reads as
-     an accident rather than an affordance. */
-  .no-scrollbar {
-    scrollbar-width: none;
-    -ms-overflow-style: none;
-  }
-  .no-scrollbar::-webkit-scrollbar {
-    display: none;
-  }
-
-  /* Applied to the main content and keyed on the route, so navigating replays it.
-     Short and small on purpose: a page that slides in from far away feels slow
-     however fast it actually is. */
-  .route-in {
-    animation: routeIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
-  }
-  .grow-x {
-    transform-origin: left;
-    animation: growWidth 0.5s cubic-bezier(0.16, 1, 0.3, 1);
-  }
-  html[data-motion="reduced"] .route-in,
-  html[data-motion="reduced"] .grow-x { animation: none; }
-  @media (prefers-reduced-motion: reduce) {
-    html[data-motion="system"] .route-in,
-    html[data-motion="system"] .grow-x { animation: none; }
+  /* The evidence marker: the numbered tent an examiner sets beside an item.
+     Stands on the line at the current station. */
+  .evidence-marker {
+    @apply absolute left-0 flex items-end justify-center pointer-events-none select-none bg-bone text-[#141614] text-[11px] font-extrabold tabular-nums;
+    top: calc(50% + 3px - 18px);
+    width: 22px;
+    height: 18px;
+    padding-bottom: 1px;
+    font-stretch: 75%;
+    clip-path: polygon(22% 0, 78% 0, 100% 100%, 0 100%);
+    filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.5));
+    will-change: transform;
   }
 
-  .scan-sweep {
-    animation: scanSweep 2.4s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-  }
-  .pulse-ring {
-    animation: pulseRing 1.6s ease-in-out infinite;
-  }
-  html[data-motion="reduced"] .scan-sweep,
-  html[data-motion="reduced"] .pulse-ring { animation: none; }
-  @media (prefers-reduced-motion: reduce) {
-    html[data-motion="system"] .scan-sweep,
-    html[data-motion="system"] .pulse-ring { animation: none; }
-  }
-
-
-
-  /* Entrance for content that should arrive rather than appear. backwards fill so
-     a delayed element is hidden until its turn instead of flashing first. */
-  .float-in {
-    /* `both`, not `backwards`. backwards holds the from-state during the DELAY
-       only; once the animation ends the element reverts to its base rule, so with
-       `opacity: 0` here the content faded in and then vanished. `both` also holds
-       the to-state afterwards, which is the half that was missing. */
-    animation: floatIn 0.62s cubic-bezier(0.16, 1, 0.3, 1) both;
-  }
-  html[data-motion="reduced"] .float-in { animation: none; opacity: 1; }
-  @media (prefers-reduced-motion: reduce) {
-    html[data-motion="system"] .float-in { animation: none; opacity: 1; }
+  /* Narrow screens: the line keeps its stations as nodes and names only the one
+     you are at. */
+  @media (max-width: 1023px) {
+    .custody { --tier-h: 48px; }
+    .custody-line { height: 54px; padding-top: 0; }
+    .evidence-marker { top: calc(50% - 18px); }
+    .stage-label, .station-note, .connector-note, .station .count { display: none; }
+    .station:not(.is-on) .lbl { @apply sr-only; }
+    .station.is-on .lbl { @apply absolute left-[11px] -translate-x-1/2 top-[34px] text-[11.5px]; }
+    .station-wrap:first-child .station.is-on .lbl { @apply left-0 translate-x-0; }
+    .station-wrap:last-child .station.is-on .lbl { @apply left-auto right-0 translate-x-0; }
+    .connector { @apply mx-1; }
+    .connector-review { flex-grow: 1.6; min-width: 16px; }
   }
 
-  .handoff-dot {
-    animation: handoffDot 1.1s ease-in-out infinite;
+  /* Exhibit tag: a printed label, bone with black ink, condensed figures. Carries
+     the finding's reference number, so it is information, not ornament. */
+  .exhibit {
+    @apply inline-flex items-center justify-center shrink-0 bg-bone text-[#141614] rounded-sm px-1.5 h-[22px] min-w-[44px] text-[12px] font-bold tabular-nums;
+    font-stretch: 78%;
+    letter-spacing: 0.02em;
   }
-  html[data-motion="reduced"] .handoff-dot { animation: none; opacity: 0.6; }
-  @media (prefers-reduced-motion: reduce) {
-    html[data-motion="system"] .handoff-dot { animation: none; opacity: 0.6; }
+  .exhibit-quiet { @apply bg-transparent text-muted border border-border; }
+
+  /* The photographic scale. Evidence is photographed against an L-shaped ruler
+     so it can be measured; evidence blocks carry the same two ruled edges, the
+     visual claim that what is inside is the measured record, not commentary. */
+  .scale-frame {
+    @apply relative;
+    padding: 18px 14px 14px 22px;
+    background: #090b0a;
+  }
+  .scale-frame::before,
+  .scale-frame::after {
+    content: "";
+    @apply absolute pointer-events-none;
+    opacity: 0.55;
+  }
+  .scale-frame::before {
+    left: 10px; right: 0; top: 0; height: 9px;
+    background:
+      repeating-linear-gradient(90deg, rgba(233,230,220,0.55) 0 1px, transparent 1px 40px) 0 0 / 100% 9px no-repeat,
+      repeating-linear-gradient(90deg, rgba(233,230,220,0.35) 0 1px, transparent 1px 8px) 0 0 / 100% 5px no-repeat;
+    border-top: 1px solid rgba(233,230,220,0.35);
+  }
+  .scale-frame::after {
+    top: 10px; bottom: 0; left: 0; width: 9px;
+    background:
+      repeating-linear-gradient(180deg, rgba(233,230,220,0.55) 0 1px, transparent 1px 40px) 0 0 / 9px 100% no-repeat,
+      repeating-linear-gradient(180deg, rgba(233,230,220,0.35) 0 1px, transparent 1px 8px) 0 0 / 5px 100% no-repeat;
+    border-left: 1px solid rgba(233,230,220,0.35);
   }
 
+  /* Review stamp: double-ruled, condensed, struck slightly off square. */
+  .stamp {
+    @apply inline-flex items-center gap-2 uppercase font-extrabold text-[13px] leading-none px-2.5 py-1.5 select-none;
+    font-stretch: 72%;
+    letter-spacing: 0.08em;
+    border: 2px solid currentColor;
+    outline: 1px solid currentColor;
+    outline-offset: 2px;
+    transform: rotate(-2.5deg);
+    transform-origin: 50% 60%;
+  }
+
+  /* -------------------------------------------------------------------------
+     Motion utilities. Every one has a reduced path.
+     ------------------------------------------------------------------------- */
+  .route-in { animation: routeIn 0.22s var(--ease-out); }
+  .grow-x { transform-origin: left; animation: growWidth 0.5s var(--ease-out); }
+  .scan-sweep { animation: scanSweep 2.4s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+  .pulse-ring { animation: pulseRing 1.6s ease-in-out infinite; }
+  /* `both`, not `backwards`: backwards would revert to opacity 0 after the end. */
+  .float-in { animation: floatIn 0.62s var(--ease-out) both; }
+  .handoff-dot { animation: handoffDot 1.1s ease-in-out infinite; }
   .caret::after {
     content: "_";
     @apply text-highlight;
     animation: blink 1.1s step-end infinite;
   }
-  html[data-motion="reduced"] .caret::after { animation: none; }
-  @media (prefers-reduced-motion: reduce) {
-    html[data-motion="system"] .caret::after { animation: none; }
-  }
+  .animate-in { animation: fadeIn 0.3s var(--ease-out); }
+  .stagger > * { animation: fadeIn 0.4s var(--ease-out) both; }
+  .stagger > *:nth-child(1) { animation-delay: 0.02s; }
+  .stagger > *:nth-child(2) { animation-delay: 0.05s; }
+  .stagger > *:nth-child(3) { animation-delay: 0.08s; }
+  .stagger > *:nth-child(4) { animation-delay: 0.11s; }
+  .stagger > *:nth-child(5) { animation-delay: 0.14s; }
+  .stagger > *:nth-child(6) { animation-delay: 0.17s; }
+  .skeleton { @apply bg-white/[0.045] rounded animate-pulse; }
 
+  .modal-backdrop {
+    @apply glass-scrim fixed inset-0 z-50 flex items-center justify-center p-4;
+    overscroll-behavior: contain;
+    animation: fadeIn 0.15s ease-out;
+  }
+  .modal-panel {
+    @apply glass rounded-lg p-5 w-full max-w-2xl;
+    overscroll-behavior: contain;
+    animation: modalIn 0.22s var(--ease-out);
+  }
+  .toast {
+    @apply glass px-4 py-3 rounded-md text-sm;
+    animation: slideInRight 0.26s var(--ease-out);
+  }
+  .toast-success { border-color: rgba(var(--phosphor), 0.5); }
+  .toast-error { border-color: rgba(242, 86, 92, 0.55); }
+  .toast-info { border-color: rgba(233, 230, 220, 0.12); }
 
-  /* The tab strip scrolls on narrow screens; a visible scrollbar there reads as
-     an accident rather than an affordance. */
-  .no-scrollbar {
-    scrollbar-width: none;
-    -ms-overflow-style: none;
-  }
-  .no-scrollbar::-webkit-scrollbar {
-    display: none;
-  }
+  /* Long-form finding text: comfortable measure and leading. */
+  .prose-readable { @apply leading-relaxed; }
 
-  /* Applied to the main content and keyed on the route, so navigating replays it.
-     Short and small on purpose: a page that slides in from far away feels slow
-     however fast it actually is. */
-  .route-in {
-    animation: routeIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
-  }
-  .grow-x {
-    transform-origin: left;
-    animation: growWidth 0.5s cubic-bezier(0.16, 1, 0.3, 1);
-  }
   html[data-motion="reduced"] .route-in,
-  html[data-motion="reduced"] .grow-x { animation: none; }
-  @media (prefers-reduced-motion: reduce) {
-    html[data-motion="system"] .route-in,
-    html[data-motion="system"] .grow-x { animation: none; }
-  }
-
-
-  .animate-in {
-    animation: fadeIn 0.4s cubic-bezier(0.16, 1, 0.3, 1);
-  }
-  /* Every entrance in one place. Motion is a preference the operating system
-     already knows about, and honouring it is not optional on a tool people use
-     for hours. */
+  html[data-motion="reduced"] .grow-x,
+  html[data-motion="reduced"] .scan-sweep,
+  html[data-motion="reduced"] .pulse-ring,
+  html[data-motion="reduced"] .caret::after,
   html[data-motion="reduced"] .animate-in,
   html[data-motion="reduced"] .stagger > *,
   html[data-motion="reduced"] .toast,
   html[data-motion="reduced"] .modal-panel,
   html[data-motion="reduced"] .modal-backdrop { animation: none; }
+  html[data-motion="reduced"] .float-in { animation: none; opacity: 1; }
+  html[data-motion="reduced"] .handoff-dot { animation: none; opacity: 0.6; }
   @media (prefers-reduced-motion: reduce) {
+    html[data-motion="system"] .route-in,
+    html[data-motion="system"] .grow-x,
+    html[data-motion="system"] .scan-sweep,
+    html[data-motion="system"] .pulse-ring,
+    html[data-motion="system"] .caret::after,
     html[data-motion="system"] .animate-in,
     html[data-motion="system"] .stagger > *,
     html[data-motion="system"] .toast,
     html[data-motion="system"] .modal-panel,
     html[data-motion="system"] .modal-backdrop { animation: none; }
-  }
-  .stagger > * {
-    animation: fadeIn 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
-  }
-  .stagger > *:nth-child(1) { animation-delay: 0.03s; }
-  .stagger > *:nth-child(2) { animation-delay: 0.07s; }
-  .stagger > *:nth-child(3) { animation-delay: 0.11s; }
-  .stagger > *:nth-child(4) { animation-delay: 0.15s; }
-  .stagger > *:nth-child(5) { animation-delay: 0.19s; }
-  .stagger > *:nth-child(6) { animation-delay: 0.23s; }
-  .skeleton {
-    @apply bg-white/5 rounded-lg animate-pulse;
-  }
-  .modal-backdrop {
-    @apply glass-scrim fixed inset-0 z-50 flex items-center justify-center p-4;
-    animation: fadeIn 0.15s ease-out;
-  }
-  .modal-panel {
-    @apply glass rounded-2xl p-5 w-full max-w-2xl;
-    animation: modalIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-  }
-  .toast {
-    @apply glass px-4 py-3 rounded-xl text-sm;
-    animation: slideInRight 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-  }
-  /* These must override .glass's own border, hence the explicit colour. */
-  .toast-success { border-color: rgba(126, 231, 135, 0.55); }
-  .toast-error { border-color: rgba(255, 107, 107, 0.55); }
-  .toast-info { border-color: rgba(37, 51, 42, 0.9); }
-
-  /* Long-form finding text stays readable: monospace is right for chrome, data
-     and evidence, but punishing for paragraphs of prose. */
-  .prose-readable {
-    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    @apply leading-relaxed;
+    html[data-motion="system"] .float-in { animation: none; opacity: 1; }
+    html[data-motion="system"] .handoff-dot { animation: none; opacity: 0.6; }
   }
 }

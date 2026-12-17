@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import Notice from "@/components/Notice";
 import { useSession } from "next-auth/react";
 import { splitAll } from "@/lib/instances";
 import { commitInChunks, commitMessage } from "@/lib/commit";
@@ -324,11 +325,11 @@ export default function ImportPage() {
                 </div>
 
                 {delta.regressed > 0 && (
-                  <p className="measure border-l-2 border-danger/70 pl-3 py-0.5 text-sm text-danger">
+                  <Notice tone="danger" className="measure">
                     {delta.regressed} finding{delta.regressed === 1 ? " was" : "s were"} previously
                     closed and {delta.regressed === 1 ? "has" : "have"} come back. Regressions matter
                     more than new findings: something that was fixed no longer is.
-                  </p>
+                  </Notice>
                 )}
 
                 {absent.length > 0 && (

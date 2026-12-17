@@ -1,3 +1,9 @@
+// Self-hosted, so no request leaves for a font CDN and the build needs no network.
+// Archivo carries the whole interface: its width axis gives condensed exhibit
+// numbers and stamps and wider display settings from one file. Monospace is kept
+// for what is actually code or data -- requests, URLs, identifiers -- and nothing else.
+import "@fontsource-variable/archivo/standard.css";
+import "@fontsource-variable/jetbrains-mono/index.css";
 import "./globals.css";
 import { ReactNode } from "react";
 import type { Metadata, Viewport } from "next";
@@ -45,24 +51,36 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0a0e0c",
+  themeColor: "#0b0d0c",
   colorScheme: "dark",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" data-motion="on">
+    // suppressHydrationWarning: the bootstrap below rewrites data-motion before
+    // React hydrates, so the attribute legitimately differs from the server HTML.
+    <html lang="en" data-motion="on" suppressHydrationWarning>
       {/* Applied before paint. Without this the document renders with the default
-          and then flips, which is a visible flash for anyone who chose reduced. */}
-      <script
-        dangerouslySetInnerHTML={{
-          __html:
-            "try{var m=localStorage.getItem('vapt_motion');" +
-            "document.documentElement.setAttribute('data-motion'," +
-            "m==='system'||m==='reduced'?m:'on');}catch(e){}",
-        }}
-      />
+          and then flips, which is a visible flash for anyone who chose reduced.
+
+          It must live inside <head>. A <script> placed directly under <html> is
+          moved into <head> by the HTML parser, so the DOM React hydrates no longer
+          matches the tree it rendered: every page threw hydration error #418 and
+          re-rendered from scratch on the client. */}
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "try{var m=localStorage.getItem('vapt_motion');" +
+              "document.documentElement.setAttribute('data-motion'," +
+              "m==='system'||m==='reduced'?m:'on');}catch(e){}",
+          }}
+        />
+      </head>
       <body>
+        <a href="#main" className="skip-link">
+          Skip to content
+        </a>
         <Providers>
           <AppShell>{children}</AppShell>
         </Providers>

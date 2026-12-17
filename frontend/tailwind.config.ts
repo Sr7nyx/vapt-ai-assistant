@@ -1,50 +1,71 @@
 import type { Config } from "tailwindcss";
 
+/**
+ * The examination bench.
+ *
+ * The console is modelled on a forensic laboratory, not a hacker terminal: every
+ * finding is an exhibit, measured against its evidence and stamped only after a
+ * second review. The ground is the darkened examination room, where evidence is
+ * read under a forensic light source and traces fluoresce yellow-green -- which is
+ * why the one accent is that fluorescence, and why the orb still belongs here.
+ *
+ * Token NAMES are unchanged so every component follows; only the world changed.
+ */
 const config: Config = {
   content: ["./src/**/*.{js,ts,jsx,tsx,mdx}"],
   theme: {
     extend: {
       colors: {
-        bg: "#0a0e0c",
-        // Lifted from #0f1411, which sat only 1.04:1 from the background and left
-        // panels doing no work: the borders were carrying all the separation.
-        // 1.23:1 reads as a genuine surface without becoming a second theme.
-        surface: "#1a251e",
-        border: "#25332a",
-        text: "#cfe0d2",
-        // Raised from #6d8074, which was 4.4:1 on the old surface -- already under
-        // the 4.5 body-text threshold before the lift, and worse after it.
-        muted: "#7f9386",
-        // The workhorse: borders, labels, links. Calm enough to read at length.
-        accent: "#7ee787",
-        // Reserved for live and active states -- the cursor, the current selection,
-        // the orb. Deliberately not used for structure: at 16.4:1 it is fatiguing
-        // as a general-purpose accent.
-        highlight: "#C6FF34",
-        danger: "#ff6b6b",
-        warn: "#e5a04c",
-        info: "#58a6ff",
-        // "Held for review" verdicts read as neither pass nor fail, so they get
-        // their own hue rather than borrowing the warning colour. Lavender at
-        // 11.9:1 replaces #bc8cff, which was the weakest token at 7.7:1.
-        suspect: "#D2C3F6",
+        // Examination-room black: neutral, a breath of green so the accent sits in it.
+        bg: "#0b0d0c",
+        // The bench: panels, rails and inputs sit one step up from the room.
+        surface: "#151916",
+        // A third layer for things lifted off the bench (popovers, the selected row).
+        raised: "#1c211d",
+        border: "#29302b",
+        text: "#e4e8e2",
+        // 6.9:1 on bg, 6.2:1 on surface.
+        muted: "#939b94",
+        // Fluorescence under the forensic light: primary actions, confirmed state,
+        // the current selection. Never decoration.
+        accent: "#a6ec6f",
+        // The live highlight -- the orb and the cursor only.
+        highlight: "#c6ff34",
+        // Case red: refuted, critical, destructive.
+        danger: "#f2565c",
+        // Evidence-marker yellow: pending review, attention, Medium.
+        warn: "#ebbd4a",
+        // High severity sits between the two, so the scale reads as a scale.
+        high: "#f38a4c",
+        // Steel: Low severity and neutral information.
+        info: "#7eaad0",
+        // Held for review: neither pass nor fail.
+        suspect: "#cbbcf3",
+        // Exhibit tags are printed labels: bone, with black ink.
+        bone: "#e9e6dc",
       },
       fontFamily: {
+        sans: ['"Archivo Variable"', "Archivo", "ui-sans-serif", "system-ui", "sans-serif"],
         mono: [
+          '"JetBrains Mono Variable"',
           "ui-monospace",
           "SFMono-Regular",
-          "SF Mono",
           "Menlo",
           "Consolas",
-          "Liberation Mono",
           "monospace",
         ],
       },
       borderRadius: {
-        // Terminal surfaces are panels, not pills: corners stay tight.
+        // Printed forms and instrument panels: corners are cut, not rounded.
+        sm: "2px",
+        DEFAULT: "3px",
+        md: "3px",
         lg: "4px",
         xl: "5px",
         "2xl": "6px",
+      },
+      transitionTimingFunction: {
+        out: "cubic-bezier(0.16, 1, 0.3, 1)",
       },
     },
   },

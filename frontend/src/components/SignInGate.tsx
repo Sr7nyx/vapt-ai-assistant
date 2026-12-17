@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { motionReduced } from "@/lib/motion";
 import { signIn } from "next-auth/react";
-import ShaderField from "./ShaderField";
+import LatentField from "./LatentField";
 import ReactiveOrb, { OrbFocus } from "./ReactiveOrb";
 import { GithubButton, SourceFooter } from "./SourceLinks";
 import { markSignInStarted } from "@/lib/handoff";
@@ -30,21 +30,21 @@ const FOCUS_STEPS: Record<string, string[]> = {
 const CAPABILITIES: { key: Exclude<OrbFocus, null>; label: string; title: string; body: string }[] = [
   {
     key: "verify",
-    label: "VERIFY",
+    label: "Verify",
     title: "Claims are checked in code",
     body:
       "Evidence is parsed into HTTP exchanges and each finding is bound to the one it concerns. Twelve deterministic checks settle it from that exchange.",
   },
   {
     key: "challenge",
-    label: "CHALLENGE",
+    label: "Challenge",
     title: "A second model argues back",
     body:
       "A reviewer makes the false-positive case for every finding. A fixed rule combines the signals, so ambiguous findings are held rather than forced.",
   },
   {
     key: "report",
-    label: "REPORT",
+    label: "Report",
     title: "Nothing ships unexamined",
     body:
       "Exports run a pre-flight naming what should not reach a client: contradicted claims, unadjudicated findings, missing scores.",
@@ -95,41 +95,38 @@ export default function SignInGate() {
 
   return (
     <div className="relative min-h-screen w-full overflow-hidden">
-      <ShaderField />
+      <LatentField />
       <div
         className="pointer-events-none absolute inset-0"
-        style={{ background: "radial-gradient(1500px 900px at 60% 20%, transparent, rgba(10,14,12,0.94))" }}
+        style={{ background: "radial-gradient(1500px 900px at 64% 24%, transparent, rgba(11,13,12,0.95))" }}
       />
 
       <div className="relative z-10 min-h-screen flex flex-col px-6 lg:px-10">
         <header className="flex items-center justify-between gap-6 h-16 shrink-0 border-b border-border/50">
-          <div className="text-sm tracking-wide">
-            <span className="text-highlight">&gt;</span> vapt<span className="text-accent">.</span>console
+          {/* The old eyebrow's words now say what the product is, beside its name. */}
+          <div className="flex items-baseline gap-3 min-w-0">
+            <span className="text-[16px] font-bold tracking-[-0.01em]" translate="no">
+              vapt<span className="text-accent">.</span>console
+            </span>
+            <span className="hidden sm:inline text-[13px] text-muted truncate">AI-assisted vulnerability analysis</span>
           </div>
-          <SourceFooter />
+          <SourceFooter className="hidden sm:flex" />
         </header>
 
         <div className="flex-1 flex items-center py-8">
           <div className="w-full max-w-6xl mx-auto grid lg:grid-cols-[minmax(0,1fr)_auto] gap-x-12 gap-y-10 items-center">
             <div className="min-w-0">
-              <p
-                className="float-in text-[10px] tracking-[0.3em] text-muted mb-4"
-                style={{ animationDelay: "20ms" }}
-              >
-                AI-ASSISTED VULNERABILITY ANALYSIS
-              </p>
-
               <h1
-                className="float-in text-4xl sm:text-5xl leading-[1.08] mb-5 measure"
-                style={{ animationDelay: "70ms" }}
+                className="float-in text-[40px] sm:text-[56px] xl:text-[64px] leading-[1.0] font-bold tracking-[-0.035em] mb-6 max-w-[15ch]"
+                style={{ animationDelay: "40ms", fontStretch: "108%" }}
               >
                 The model is assumed{" "}
                 <span className="text-accent">wrong until the evidence says otherwise.</span>
               </h1>
 
               <p
-                className="float-in text-muted leading-relaxed mb-5 measure"
-                style={{ animationDelay: "120ms" }}
+                className="float-in text-[17px] text-muted leading-relaxed mb-6 max-w-[52ch]"
+                style={{ animationDelay: "100ms" }}
               >
                 An engagement workspace that takes raw evidence and scanner output through triage to
                 a client-ready report. The models draft; deterministic checks decide.
@@ -144,7 +141,7 @@ export default function SignInGate() {
                 {PIPELINE.map((step, i) => (
                   <span key={step} className="flex items-center gap-2">
                     <span
-                      className={`text-[10px] tracking-[0.2em] transition-colors ${
+                      className={`text-[12px] font-semibold uppercase tracking-[0.08em] transition-colors duration-200 ${
                         focus && FOCUS_STEPS[focus]?.includes(step)
                           ? "text-highlight"
                           : focus
@@ -154,7 +151,7 @@ export default function SignInGate() {
                     >
                       {step}
                     </span>
-                    {i < PIPELINE.length - 1 && <span className="text-border">&rarr;</span>}
+                    {i < PIPELINE.length - 1 && <span className="text-muted/40" aria-hidden="true">&rarr;</span>}
                   </span>
                 ))}
               </div>
@@ -164,7 +161,7 @@ export default function SignInGate() {
                 style={{ animationDelay: "200ms" }}
               >
                 <button
-                  className="btn btn-icon flex-1 flex items-center justify-center gap-2.5 py-3"
+                  className="btn flex-1 h-11 text-[15px]"
                   onClick={() => {
                     // Recorded before the redirect: the page is about to be
                     // destroyed, so nothing in memory survives to say this
@@ -181,22 +178,25 @@ export default function SignInGate() {
                   </svg>
                   Sign in with Google
                 </button>
-                <div className="sm:w-56">
-                  <GithubButton full label="VIEW EVALUATION" />
+                {/* flex: the link stretches to the button's height. */}
+                <div className="sm:w-56 flex h-11">
+                  <GithubButton full label="View evaluation" />
                 </div>
               </div>
 
               <p
-                className="float-in flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] tracking-[0.18em] text-muted mt-5"
-                style={{ animationDelay: "250ms" }}
+                className="float-in flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted mt-5"
+                style={{ animationDelay: "160ms" }}
               >
-                <span className="text-accent">&#9679;</span>
-                <span>DEMO ENVIRONMENT</span>
-                <span className="text-border">&middot;</span>
-                <span>SYNTHETIC DATA ONLY</span>
-                <span className="text-border">&middot;</span>
-                <span>MIT LICENSED</span>
+                <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true" />
+                <span>Demo environment</span>
+                <span className="text-muted/40" aria-hidden="true">&middot;</span>
+                <span>Synthetic data only</span>
+                <span className="text-muted/40" aria-hidden="true">&middot;</span>
+                <span>MIT licensed</span>
               </p>
+              {/* On a phone the header has room for the name only. */}
+              <SourceFooter className="sm:hidden mt-4" />
             </div>
 
             <div className="float-in w-full lg:w-[420px]" style={{ animationDelay: "110ms" }}>
@@ -220,22 +220,15 @@ export default function SignInGate() {
                 onMouseEnter={() => setFocus(c.key)}
                 onMouseLeave={() => setFocus(null)}
               >
-                <div className="flex items-center gap-2.5 mb-2">
-                  <span
-                    className={`text-[10px] tracking-[0.25em] transition-colors ${
-                      focus === c.key ? "text-highlight" : "text-accent"
-                    }`}
-                  >
-                    {c.label}
-                  </span>
-                  <span
-                    className={`h-px flex-1 transition-colors ${
-                      focus === c.key ? "bg-highlight/60" : "bg-border"
-                    }`}
-                  />
-                </div>
-                <p className="text-sm mb-1">{c.title}</p>
-                <p className="text-xs text-muted leading-relaxed">{c.body}</p>
+                {/* The stage name leads the heading itself rather than sitting above
+                    it as a kicker: one line, read in one pass. */}
+                <h2 className="text-[15px] font-semibold mb-1.5">
+                  <span className={`transition-colors duration-200 ${focus === c.key ? "text-highlight" : "text-accent"}`}>
+                    {c.label}.
+                  </span>{" "}
+                  {c.title}
+                </h2>
+                <p className="text-[13px] text-muted leading-relaxed max-w-[46ch]">{c.body}</p>
               </div>
             ))}
           </div>

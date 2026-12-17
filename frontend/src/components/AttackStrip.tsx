@@ -73,7 +73,7 @@ export default function AttackStrip({ projectId }: { projectId: number | null })
             <div className="min-w-0">
               <span className="block h-1 rounded-full bg-white/5 overflow-hidden mb-1.5">
                 <span
-                  className="grow-x block h-full rounded-full bg-accent/60"
+                  className="grow-x block h-full rounded-full bg-bone/45"
                   style={{ width: `${(t.count / max) * 100}%` }}
                 />
               </span>

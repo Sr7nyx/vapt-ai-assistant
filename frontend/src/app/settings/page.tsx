@@ -402,7 +402,7 @@ export default function SettingsPage() {
         </dl>
 
         <div className="flex flex-wrap items-center gap-3 pt-1">
-          <GithubButton tone="accent" label="VIEW SOURCE" />
+          <GithubButton label="View source" />
         </div>
 
         <SourceFooter className="pt-2 border-t border-border/50 mt-1" />

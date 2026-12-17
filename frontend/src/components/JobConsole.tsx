@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import Notice from "./Notice";
 import { Job } from "@/lib/types";
 import JobLog from "./JobLog";
 import ScanOverlay, { phaseOf } from "./ScanOverlay";
@@ -167,9 +168,7 @@ export default function JobConsole({
           <JobLog job={job} />
 
           {failed && (
-            <p className="text-sm text-danger border-l-2 border-danger/70 pl-3 py-1">
-              {job.error}
-            </p>
+            <Notice tone="danger">{job.error}</Notice>
           )}
 
           {done && !failed && (

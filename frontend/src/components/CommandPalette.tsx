@@ -5,6 +5,7 @@ import { useSession } from "next-auth/react";
 import { api } from "@/lib/api";
 import { Project } from "@/lib/types";
 import { useProject } from "@/lib/ProjectContext";
+import { navigate } from "@/lib/transition";
 
 /**
  * Keyboard command palette. Ctrl/Cmd-K.
@@ -112,7 +113,7 @@ export default function CommandPalette() {
       label: p.label,
       group: "Go to",
       keywords: p.keywords,
-      run: () => router.push(p.href),
+      run: () => navigate(router, p.href),
     }));
 
     const proj: Command[] = projects.map((p) => ({
@@ -138,7 +139,7 @@ export default function CommandPalette() {
         hint: "opens Projects",
         group: "Action",
         keywords: "create add engagement",
-        run: () => router.push("/projects"),
+        run: () => navigate(router, "/projects"),
       },
       {
         id: "act:docs",

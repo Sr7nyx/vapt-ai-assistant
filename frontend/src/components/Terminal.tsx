@@ -36,11 +36,12 @@ export function Sep() {
 }
 
 /**
- * A rule and a label. Not a box.
+ * A heading and a hairline. Not a box.
  *
  * Boxing every group turns a page into a stack of identical containers with no
- * hierarchy, which is the shape a generated layout takes. A rule separates, a
- * label names, and the content is left to be the content.
+ * hierarchy. A rule separates, a heading names, the note says what the section
+ * is for, and the content is left to be the content. Titles are written in
+ * sentence case and shown as written -- the uppercase `> PROMPT` was a costume.
  */
 export function Section({
   title,
@@ -56,12 +57,10 @@ export function Section({
 }) {
   return (
     <section>
-      <div className="flex items-baseline gap-3 border-b border-border pb-1.5 mb-4">
-        <h2 className="text-[11px] tracking-widest text-muted shrink-0">
-          <span className="text-accent">&gt;</span> {title.toUpperCase()}
-        </h2>
-        {note && <p className="text-[11px] text-muted/70 truncate hidden md:block">{note}</p>}
-        {actions && <div className="ml-auto flex items-center gap-2 shrink-0">{actions}</div>}
+      <div className="sec-head">
+        <h2 className="sec-title shrink-0">{title}</h2>
+        {note && <p className="sec-note hidden md:block flex-1 basis-64">{note}</p>}
+        {actions && <div className="ml-auto flex flex-wrap items-center gap-2">{actions}</div>}
       </div>
       {children}
     </section>
@@ -82,10 +81,11 @@ export function Figure({
 }: {
   label: string;
   value: number | string;
-  tone?: "danger" | "warn" | "accent" | "highlight";
+  tone?: "danger" | "high" | "warn" | "accent" | "highlight";
 }) {
   const color =
     tone === "danger" ? "text-danger"
+    : tone === "high" ? "text-high"
     : tone === "warn" ? "text-warn"
     : tone === "highlight" ? "text-highlight"
     : tone === "accent" ? "text-accent"
@@ -93,20 +93,20 @@ export function Figure({
   const zero = typeof value === "number" && value === 0;
   return (
     <div>
-      <div className="text-[10px] tracking-widest text-muted">{label.toUpperCase()}</div>
-      <div className={`text-xl tabular-nums ${zero ? "text-muted/50" : color}`}>
+      <div className="text-[12px] text-muted">{label}</div>
+      <div className={`text-[26px] leading-tight font-semibold tabular-nums tracking-[-0.02em] ${zero ? "text-muted/50" : color}`}>
         {typeof value === "number" ? value.toLocaleString() : value}
       </div>
     </div>
   );
 }
 
-/** `> SECTION` heading. */
+/** A small heading inside a section. */
 export function SectionHeading({ children, note }: { children: ReactNode; note?: string }) {
   return (
     <div className="mb-3">
-      <h2 className="term-h text-muted">{children}</h2>
-      {note && <p className="text-xs text-muted mt-1">{note}</p>}
+      <h3 className="text-[13px] font-semibold text-text">{children}</h3>
+      {note && <p className="text-[13px] text-muted mt-0.5">{note}</p>}
     </div>
   );
 }

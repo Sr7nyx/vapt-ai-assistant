@@ -357,8 +357,8 @@ export default function ReportsPage() {
             {issues.map((i) => (
               <div
                 key={i.key}
-                className={`border-l-2 pl-3 py-0.5 ${
-                  i.tone === "danger" ? "border-danger/70" : "border-warn/70"
+                className={`min-w-0 rounded border px-3 py-2.5 ${
+                  i.tone === "danger" ? "border-danger/35 bg-danger/[0.05]" : "border-warn/30 bg-warn/[0.05]"
                 }`}
               >
                 <p className="text-sm">
@@ -405,13 +405,15 @@ export default function ReportsPage() {
       >
         <div className="flex flex-wrap items-center gap-2">
           {["html", "docx", "pdf", "xlsx", "json"].map((fmt) => (
+            // HTML is the recommended deliverable (see the note), so it is the one
+            // primary action; the other formats are alternatives, not five equals.
             <button
               key={fmt}
-              className="btn"
+              className={fmt === "html" ? "btn" : "btn-sm"}
               disabled={!!busy || (needsAck && !acknowledged)}
               onClick={() => download(fmt)}
             >
-              {busy === fmt ? "…" : fmt.toUpperCase()}
+              {busy === fmt ? "Exporting\u2026" : fmt === "html" ? "Export HTML" : fmt.toUpperCase()}
             </button>
           ))}
           <span className="text-xs text-muted ml-2">

@@ -1,15 +1,12 @@
 "use client";
+import { SEVERITY_HEX } from "./Severity";
 import { ReactNode } from "react";
 
 type Row = { label: string; count: number };
 
-const SEVERITY_COLOR: Record<string, string> = {
-  Critical: "#e06c75",
-  High: "#e5a04c",
-  Medium: "#5fb3ac",
-  Low: "#5c6b7a",
-  Informational: "#3d4854",
-};
+// The single severity scale lives in Severity.tsx; the chart reads it so a
+// Medium is the same colour in the bar, the legend and every list.
+const SEVERITY_COLOR: Record<string, string> = SEVERITY_HEX;
 const SEVERITY_ORDER = ["Critical", "High", "Medium", "Low", "Informational"];
 
 /** One proportional bar showing the shape of an engagement at a glance.
@@ -78,7 +75,7 @@ export function BarList({
               <div className={`text-xs truncate mb-1 ${muted ? "text-muted" : ""}`}>{r.label}</div>
               <div className="h-1.5 w-full rounded-full bg-white/5 overflow-hidden">
                 <div
-                  className={`grow-x h-full rounded-full transition-all ${muted ? "bg-muted/40" : "bg-accent"}`}
+                  className={`grow-x h-full rounded-full transition-all ${muted ? "bg-muted/40" : "bg-bone/55"}`}
                   style={{ width: `${Math.max(2, (r.count / max) * 100)}%` }}
                 />
               </div>

@@ -38,7 +38,7 @@ function External({
 /** Bordered link in the style of the rest of the terminal chrome. Secondary by
  *  default so it does not compete with a primary call to action. */
 export function GithubButton({
-  label = "VIEW SOURCE",
+  label = "View source",
   full = false,
   tone = "muted",
 }: {
@@ -49,12 +49,12 @@ export function GithubButton({
   const colour =
     tone === "accent"
       ? "border-accent/70 text-accent hover:bg-accent hover:text-black"
-      : "border-border text-muted hover:border-accent hover:text-accent";
+      : "border-border bg-surface/60 text-text hover:border-[#3a423c] hover:bg-raised";
   return (
     <External
       href={REPO_URL}
       label="View the source code on GitHub"
-      className={`inline-flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs tracking-widest transition-all active:scale-[0.98] ${colour} ${
+      className={`inline-flex items-center justify-center gap-2 rounded border px-4 py-2 text-[14px] font-medium transition-colors duration-150 ${colour} ${
         full ? "w-full" : ""
       }`}
     >
@@ -73,12 +73,12 @@ export function SourceFooter({ className = "" }: { className?: string }) {
     ["license", LICENSE_URL],
   ];
   return (
-    <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted ${className}`}>
+    <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted ${className}`}>
       {items.map(([name, href], i) => (
         <span key={name} className="flex items-center gap-3">
-          {i > 0 && <span className="text-border select-none">.</span>}
-          <External href={href} className="tracking-wide hover:text-accent transition-colors">
-            [{name}]
+          {i > 0 && <span className="text-border select-none" aria-hidden="true">/</span>}
+          <External href={href} className="capitalize hover:text-text underline-offset-4 hover:underline transition-colors">
+            {name}
           </External>
         </span>
       ))}
