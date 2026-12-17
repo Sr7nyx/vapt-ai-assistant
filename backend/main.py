@@ -22,6 +22,7 @@ import os
 import uuid
 import tempfile
 import threading
+import time
 from contextlib import asynccontextmanager
 from typing import Optional, List, Dict, Any
 
@@ -35,6 +36,7 @@ from urllib.parse import urlparse
 from openai import OpenAI
 
 import gemini_client
+import sensors
 import llm_config
 import scan_import
 import risk_map
@@ -258,6 +260,12 @@ def _new_job(user_id: str) -> str:
             # would drop most of the run. Bounded so a long job cannot grow it
             # without limit.
             "log": [],
+            # Structured events for the live analyzer view (sweep, chunks,
+            # findings with evidence lines, checks, verdicts) and the run's
+            # summary. In memory only: they describe a run as it happens, and the
+            # persisted result is what matters afterwards.
+            "events": [],
+            "meta": {},
         }
     return jid
 
@@ -608,6 +616,11 @@ def _group_results(findings):
             out.append(items[0])
             continue
         merged = finding_merge.merge(items)
+        # Where each instance was quoted from, so the merged finding still points
+        # at every line of evidence behind it.
+        lines = sorted({n for x in items for n in (x.get("_evidence_lines") or []) if isinstance(n, int)})
+        if lines:
+            merged["_evidence_lines"] = lines[:24]
         for inst, src in zip(merged.get("instances") or [], items):
             if isinstance(src.get("_verification"), dict):
                 inst["_verification"] = src["_verification"]
@@ -804,12 +817,30 @@ def _run_analyze(jid: str, user_id: str, api_key: str, analysis_type: str, raw_i
                 # more than the analysis it is recording.
                 store.save_job(job)
 
+        started = time.monotonic()
+        events_lock = threading.Lock()
+
+        def ev(event):
+            # Called from several worker threads at once (parallel extraction and
+            # review), so appends are serialised and each event is numbered.
+            with events_lock:
+                events = job["events"]
+                event = dict(event)
+                event["seq"] = len(events)
+                event["ms"] = int((time.monotonic() - started) * 1000)
+                events.append(event)
+                if len(events) > 800:
+                    del events[:-800]
+
+        meta: dict = {}
         # Lane overrides are thread-local, so this job's provider/model choice
         # cannot bleed into any other user's concurrent job.
         with gemini_client.lane_config(lanes):
             findings = gemini_client.analyze_vapt_data(
                 api_key, analysis_type, raw_input, usage_sink=usage_records, progress_cb=cb,
+                event_cb=ev, meta_sink=meta,
             )
+        job["meta"] = meta
         try:
             store.record_usage_batch(user_id, usage_records)
         except Exception:
@@ -940,7 +971,16 @@ def precheck(body: GuardIn, user: User = Depends(get_current_user)):
     Free to call: it is pure pattern matching, so the interface can warn before a
     user presses the button rather than after.
     """
-    return input_guard.assess_input(body.raw_input)
+    verdict = input_guard.assess_input(body.raw_input)
+    # The sensor sweep is pure code too, so the analyzer can mark leads on the
+    # evidence while it is being pasted. Bounded: a precheck is called on every
+    # pause in typing, and a sweep over megabytes is not a precheck.
+    if body.raw_input and len(body.raw_input) <= 400_000:
+        try:
+            verdict["sweep"] = sensors.sweep(body.raw_input)
+        except Exception:
+            pass
+    return verdict
 
 
 @app.post("/scan/parse")

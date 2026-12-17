@@ -11,6 +11,7 @@ import {
   RetestGuide,
   AttackCoverage,
   LearningSummary,
+  Sweep,
 } from "./types";
 
 const BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/+$/, "");
@@ -69,7 +70,7 @@ export const api = {
 
   llmProviders: (t: string | undefined) => req<{ allowed_hosts: string[] }>(t, "GET", "/llm/providers"),
   precheck: (t: string | undefined, raw_input: string) =>
-    req<{ ok: boolean; reason: string; signals: string[]; score: number; chars: number }>(
+    req<{ ok: boolean; reason: string; signals: string[]; score: number; chars: number; sweep?: Sweep }>(
       t, "POST", "/llm/precheck", { raw_input }
     ),
   llmLanes: (t: string | undefined, body: { lane_config?: unknown }) =>

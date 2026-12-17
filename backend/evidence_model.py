@@ -151,6 +151,10 @@ def _build(req_part, resp_part, index, whole, start, end):
         "request": request,
         "response": response,
         "raw": raw,
+        # Offsets into the whole evidence, so a caller can say which line
+        # something was seen on.
+        "start": start,
+        "end": end,
         "sha256": hashlib.sha256(raw.encode("utf-8", "replace")).hexdigest()[:16],
     }
 

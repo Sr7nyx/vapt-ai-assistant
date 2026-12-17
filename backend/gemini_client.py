@@ -12,6 +12,9 @@ from urllib.parse import urlparse
 import verifiers
 import precedent
 import redaction
+import sensors
+import evidence_model
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pydantic import BaseModel, Field, ValidationError
 from openai import OpenAI
 
@@ -994,12 +997,31 @@ def _review_cap():
         return 12
 
 
-def _review_findings(findings, raw_input, default_key, usage_sink=None, progress_cb=None):
+def _review_concurrency():
+    """Reviews run in parallel up to this many at once (VAPT_REVIEW_CONCURRENCY,
+    default 3, 1 disables). Each review is an independent call, so running them one
+    after another made a twelve-finding run take twelve round trips end to end."""
+    try:
+        return max(1, min(6, int(os.environ.get("VAPT_REVIEW_CONCURRENCY", "3"))))
+    except ValueError:
+        return 3
+
+
+def _verdict_of(finding):
+    m = re.search(r'verdict:\s*"([^"]+)"', str(finding.get("additional_remarks", "")))
+    return m.group(1) if m else ""
+
+
+def _review_findings(findings, raw_input, default_key, usage_sink=None, progress_cb=None, event_cb=None):
     """Run the skeptical reviewer (REVIEW lane) most-severe-first, up to a cap
     (VAPT_REVIEW_MAX_FINDINGS, default 12) to bound free-tier API usage. Findings
     beyond the cap get a note instead of a review. If the review lane cannot be
     configured (e.g. no key), every finding is annotated and the analysis still
-    succeeds."""
+    succeeds.
+
+    Reviews are independent, so they run concurrently (see _review_concurrency).
+    Lane overrides are thread-local; the caller's are carried into each worker so a
+    user's provider choice applies to their reviews too."""
     try:
         base_url, key, models = _lane("REVIEW", DEFAULT_REVIEW_MODELS, default_key)
         review_client = _client(base_url, key)
@@ -1010,42 +1032,57 @@ def _review_findings(findings, raw_input, default_key, usage_sink=None, progress
 
     cap = _review_cap()
     order = sorted(range(len(findings)), key=lambda i: (_severity_rank(findings[i].get("severity")), i))
-    to_review = set(order[:cap])
-    total = max(1, len(to_review))
-    done = 0
-    for i, finding in enumerate(findings):
-        if i in to_review:
-            done += 1
-            if progress_cb:
-                try:
-                    progress_cb(
-                        0.5 + 0.45 * (done - 1) / total,
-                        f"Reviewing {done}/{total}: {str(finding.get('title',''))[:52]}",
-                    )
-                except Exception:
-                    pass
-            # Redacted per finding rather than once: a finding ABOUT a token keeps
-            # its token, because the token is the evidence being reported.
-            safe_slice, _ = redaction.redact(raw_input, finding)
-            findings[i] = _run_skeptical_review(review_client, models, finding, safe_slice, usage_sink=usage_sink)
-            if progress_cb:
-                try:
-                    verdict = re.search(
-                        r'verdict:\s*"([^"]+)"',
-                        str(findings[i].get("additional_remarks", "")),
-                    )
-                    if verdict:
-                        progress_cb(
-                            0.5 + 0.45 * done / total,
-                            f"  -> {verdict.group(1)}",
-                        )
-                except Exception:
-                    pass
-        else:
-            _append_remark(
-                finding,
-                "- Skeptical review: skipped (per-batch review cap reached; raise VAPT_REVIEW_MAX_FINDINGS to review more).",
-            )
+    queue = order[:cap]
+    total = max(1, len(queue))
+    lanes = getattr(_lane_local, "config", None)
+    lock = threading.Lock()
+    state = {"done": 0}
+
+    def report(fraction, message):
+        if progress_cb:
+            try:
+                progress_cb(fraction, message)
+            except Exception:
+                pass
+
+    def emit(event):
+        if event_cb:
+            try:
+                event_cb(event)
+            except Exception:
+                pass
+
+    def work(i):
+        finding = findings[i]
+        emit({"kind": "review_start", "index": i})
+        # Redacted per finding rather than once: a finding ABOUT a token keeps
+        # its token, because the token is the evidence being reported.
+        safe_slice, _ = redaction.redact(raw_input, finding)
+        with lane_config(lanes):
+            return _run_skeptical_review(review_client, models, finding, safe_slice, usage_sink=usage_sink)
+
+    report(0.5, f"Reviewing {len(queue)} finding(s), {min(_review_concurrency(), len(queue))} at a time")
+    with ThreadPoolExecutor(max_workers=min(_review_concurrency(), max(1, len(queue)))) as pool:
+        futures = {pool.submit(work, i): i for i in queue}
+        for fut in as_completed(futures):
+            i = futures[fut]
+            try:
+                findings[i] = fut.result()
+            except Exception as exc:  # _run_skeptical_review never raises; belt and braces
+                _append_remark(findings[i], f"- Skeptical review: unavailable ({exc}).")
+            with lock:
+                state["done"] += 1
+                done = state["done"]
+            verdict = _verdict_of(findings[i])
+            report(0.5 + 0.45 * done / total,
+                   f"Reviewed {done}/{total}: {str(findings[i].get('title',''))[:52]}" + (f" -> {verdict}" if verdict else ""))
+            emit({"kind": "review", "index": i, "verdict": verdict})
+
+    for i in order[cap:]:
+        _append_remark(
+            findings[i],
+            "- Skeptical review: skipped (per-batch review cap reached; raise VAPT_REVIEW_MAX_FINDINGS to review more).",
+        )
     return findings
 
 
@@ -1181,23 +1218,113 @@ def _enrich_findings(findings):
     return [cve_enrich.enrich_finding(f) for f in findings]
 
 
-def analyze_vapt_data(api_key: str, analysis_type: str, raw_input: str, usage_sink=None, progress_cb=None) -> list:
+def _extract_budget():
+    """Evidence longer than this (VAPT_EXTRACT_CHUNK_CHARS, default 14000) is read
+    in chunks. One call over a very long paste is where findings get missed: the
+    model skims, and what it skims past is never reported."""
+    try:
+        return max(4000, min(60000, int(os.environ.get("VAPT_EXTRACT_CHUNK_CHARS", "14000"))))
+    except ValueError:
+        return 14000
+
+
+def _extract_concurrency():
+    try:
+        return max(1, min(4, int(os.environ.get("VAPT_EXTRACT_CONCURRENCY", "2"))))
+    except ValueError:
+        return 2
+
+
+_FILE_HEADER = re.compile(r"^--- (.+?) ---$", re.M)
+
+
+def split_evidence(text, budget=None):
+    """Cut evidence into chunks no longer than `budget`, at natural seams.
+
+    Seams, in order of preference: an attached file's header, the start of an HTTP
+    request, a line break. An exchange is never split if it fits a chunk, so a
+    request is read with its response. A chunk that continues a file is labelled
+    with that file's name, so the model knows what it is reading.
+
+    Returns [(chunk_text, first_line, last_line)] with 1-based line numbers in
+    `text`. Short evidence comes back as a single chunk."""
+    budget = budget or _extract_budget()
+    text = text or ""
+    total_lines = text.count("\n") + 1
+    if len(text) <= budget * 1.15:
+        return [(text, 1, total_lines)]
+
+    cuts = {0}
+    cuts.update(m.start() for m in _FILE_HEADER.finditer(text))
+    cuts.update(m.start() for m in evidence_model._REQUEST_LINE.finditer(text))
+    cuts = sorted(cuts)
+    pieces = []
+    for a, b in zip(cuts, cuts[1:] + [len(text)]):
+        while b - a > budget:
+            nl = text.rfind("\n", a, a + budget)
+            cut = nl + 1 if nl > a + budget // 2 else a + budget
+            pieces.append((a, cut))
+            a = cut
+        if b > a:
+            pieces.append((a, b))
+
+    chunks, start, end = [], None, None
+    for a, b in pieces:
+        if start is None:
+            start, end = a, b
+        elif b - start > budget:
+            chunks.append((start, end))
+            start, end = a, b
+        else:
+            end = b
+    if start is not None:
+        chunks.append((start, end))
+
+    out = []
+    for a, b in chunks:
+        body = text[a:b]
+        if not body.strip():
+            continue
+        if not body.lstrip().startswith("--- "):
+            prior = [m.group(1) for m in _FILE_HEADER.finditer(text, 0, a)]
+            if prior:
+                body = f"--- {prior[-1]} (continued) ---\n" + body
+        first = text.count("\n", 0, a) + 1
+        last = text.count("\n", 0, max(a, b - 1)) + 1
+        out.append((body, first, last))
+    return out or [(text, 1, total_lines)]
+
+
+def analyze_vapt_data(api_key: str, analysis_type: str, raw_input: str, usage_sink=None, progress_cb=None,
+                      event_cb=None, meta_sink=None) -> list:
     """Analyze input and return a LIST of finding dicts (possibly empty).
 
-    First-pass extraction runs on the MAIN lane (a fast open model); each finding
-    is post-processed (deterministic CVSS + evidence grounding + prompt-injection
-    indicators), enriched with CVE intel (EPSS / CISA KEV / NVD), and optionally
-    second-passed by the skeptical reviewer on the REVIEW lane (a reasoning model
-    such as DeepSeek R1), severity-prioritized and capped for free-tier safety.
+    The pipeline, in the order it runs:
 
-    `api_key` is the default key used for any lane without its own VAPT_*_API_KEY,
-    so a single OpenRouter key entered in the UI / secret drives both lanes.
+      1. Sweep     -- deterministic sensors mark what is observably in the data, by
+                      line, at no cost (sensors.py).
+      2. Extract   -- the MAIN lane reads the evidence, told about the sweep's leads.
+                      Long evidence is read in chunks, concurrently, at natural seams.
+      3. Score     -- deterministic CVSS, evidence grounding, injection indicators,
+                      CVE intel (EPSS / CISA KEV / NVD).
+      4. Verify    -- claims that can be checked in code are checked (verifiers.py).
+      5. Review    -- the REVIEW lane challenges each finding, most severe first,
+                      several at a time.
+      6. Coverage  -- leads no finding accounts for are reported, so a model that
+                      missed something observable cannot do so silently.
 
-    If `usage_sink` (a list) is provided, one token-usage record per successful LLM
-    call is appended to it: {lane, model, prompt_tokens, completion_tokens, total_tokens}.
+    `api_key` is the default key used for any lane without its own VAPT_*_API_KEY.
 
-    If `progress_cb` is provided, it is called as progress_cb(fraction, message) at
-    each stage so a UI can show live progress. It must never raise (calls are guarded)."""
+    `usage_sink` (list) receives one token-usage record per successful LLM call.
+    `progress_cb(fraction, message)` receives human-readable stage lines.
+    `event_cb(dict)` receives structured events for a live interface: the sweep,
+    each chunk, each finding (with the evidence lines it quotes), each check and
+    each review verdict. Indexes in events refer to the list as extracted.
+    `meta_sink` (dict) receives the sweep summary, uncovered leads and timings.
+    No callback may break the analysis; all calls are guarded."""
+    clock = time.monotonic()
+    timings = {}
+
     def _progress(fraction, message):
         if progress_cb:
             try:
@@ -1205,7 +1332,34 @@ def analyze_vapt_data(api_key: str, analysis_type: str, raw_input: str, usage_si
             except Exception:
                 pass
 
-    _progress(0.05, "Extracting findings\u2026")
+    def _emit(event):
+        if event_cb:
+            try:
+                event_cb(event)
+            except Exception:
+                pass
+
+    def _lap(name, since):
+        timings[name] = int((time.monotonic() - since) * 1000)
+        _emit({"kind": "stage_done", "stage": name, "took": timings[name]})
+
+    def _meta(**kw):
+        if isinstance(meta_sink, dict):
+            meta_sink.update(kw)
+
+    # 1. Sweep.
+    t = time.monotonic()
+    _emit({"kind": "stage", "stage": "sweep"})
+    sweep = sensors.sweep(raw_input)
+    leads = sweep["leads"]
+    _emit({"kind": "sweep", **sweep})
+    _progress(0.03, f"Swept {sweep['lines']} lines, {sweep['exchanges']} exchange(s): {len(leads)} lead(s) marked")
+    _meta(sweep={k: v for k, v in sweep.items() if k != "leads"}, leads=leads)
+    _lap("sweep", t)
+
+    # 2. Extract.
+    t = time.monotonic()
+    _emit({"kind": "stage", "stage": "extract"})
     base_url, key, models = _lane("MAIN", DEFAULT_MAIN_MODELS, api_key)
     client = _client(base_url, key)
 
@@ -1213,20 +1367,72 @@ def analyze_vapt_data(api_key: str, analysis_type: str, raw_input: str, usage_si
     # verifiers below still read real cookies, real payloads and real headers --
     # redaction protects the network hop, it does not degrade the analysis.
     safe_input, redaction_report = redaction.redact(raw_input)
+    chunks = split_evidence(safe_input)
+    _emit({"kind": "chunks", "chunks": [{"index": i, "from": a, "to": b} for i, (_, a, b) in enumerate(chunks)]})
+    lanes = getattr(_lane_local, "config", None)
 
-    messages = [
-        {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": _build_analysis_prompt(analysis_type, safe_input)},
-    ]
-    findings = _run_with_fallback(
-        client, messages, models, _parse_findings_list,
-        json_mode=True, temperature=0.2, lane="main", usage_sink=usage_sink,
-    )
+    def extract(i, chunk, first, last):
+        _emit({"kind": "chunk_start", "index": i})
+        prompt = _build_analysis_prompt(analysis_type, chunk)
+        if len(chunks) > 1:
+            prompt = (f"This is part {i + 1} of {len(chunks)} of the evidence (lines {first}-{last}). "
+                      "Report only what this part supports.\n\n" + prompt)
+        # Only the leads that fall inside this part, so a part is never pointed
+        # at lines it does not contain.
+        hints = sensors.hints_block([l for l in leads if first <= l["line"] <= last])
+        if hints:
+            prompt += "\n\n" + hints
+        messages = [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": prompt}]
+        with lane_config(lanes):
+            return _run_with_fallback(
+                client, messages, models, _parse_findings_list,
+                json_mode=True, temperature=0.2, lane="main", usage_sink=usage_sink,
+            )
+
+    if len(chunks) == 1:
+        _progress(0.05, "Extracting findings\u2026")
+    else:
+        _progress(0.05, f"Extracting findings from {len(chunks)} parts, {min(_extract_concurrency(), len(chunks))} at a time\u2026")
+
+    results, errors = {}, []
+    with ThreadPoolExecutor(max_workers=min(_extract_concurrency(), len(chunks))) as pool:
+        futures = {pool.submit(extract, i, c, a, b): i for i, (c, a, b) in enumerate(chunks)}
+        for fut in as_completed(futures):
+            i = futures[fut]
+            try:
+                results[i] = fut.result() or []
+                _emit({"kind": "chunk_done", "index": i, "found": len(results[i])})
+                if len(chunks) > 1:
+                    _progress(0.05 + 0.28 * len(results) / len(chunks),
+                              f"Part {i + 1}/{len(chunks)} read: {len(results[i])} finding(s)")
+            except Exception as exc:
+                errors.append(str(exc))
+                _emit({"kind": "chunk_done", "index": i, "found": 0, "error": str(exc)[:200]})
+    if errors and not results:
+        # Every part failed: there is nothing to report, and the reason is the
+        # first error (they are almost always the same one).
+        raise RuntimeError(errors[0])
+    if errors:
+        _progress(0.33, f"{len(errors)} of {len(chunks)} part(s) could not be read; continuing with the rest")
+
+    findings, seen = [], set()
+    for i in sorted(results):
+        for f in results[i]:
+            key_ = (_normalize_ws(str(f.get("title", ""))).lower(), str(f.get("affected_url", "")).strip().lower(),
+                    str(f.get("parameter", "")).strip().lower())
+            if key_ in seen:
+                continue  # the same issue read from two overlapping parts
+            seen.add(key_)
+            findings.append(f)
+    _lap("extract", t)
 
     if not findings:
+        _meta(uncovered=leads, timings=timings, chunks=len(chunks))
         _progress(1.0, "No distinct vulnerabilities found")
         return findings
 
+    # 3. Score.
+    t = time.monotonic()
     _progress(0.35, f"{len(findings)} finding(s) found - scoring and enriching\u2026")
     findings = [_postprocess_finding(f, raw_input) for f in findings]
     if redaction_report.get("redacted"):
@@ -1235,14 +1441,25 @@ def analyze_vapt_data(api_key: str, analysis_type: str, raw_input: str, usage_si
         for f in findings:
             _append_remark(f, note)
     findings = _enrich_findings(findings)
+    for i, f in enumerate(findings):
+        # The model quoted the redacted copy, so a quote of a masked secret is
+        # found there; redaction keeps line breaks, so the lines are the same.
+        f["_evidence_lines"] = (sensors.locate(f.get("evidence"), raw_input)
+                                or sensors.locate(f.get("evidence"), safe_input))
+        _emit({"kind": "finding", "index": i, "title": str(f.get("title", ""))[:120],
+               "severity": f.get("severity", ""), "cwe": f.get("cwe", ""), "lines": f["_evidence_lines"]})
+    _lap("score", t)
 
-    # Mechanical verification runs BEFORE the reviewer and costs nothing. Where a
-    # claim can be checked against the evidence in code, the result is a fact
-    # rather than a second opinion, and it is recorded on the finding so the
-    # verdict engine can weight it above anything the models said.
+    # 4. Verify. Mechanical verification runs BEFORE the reviewer and costs
+    # nothing. Where a claim can be checked against the evidence in code, the
+    # result is a fact rather than a second opinion, and it is recorded on the
+    # finding so the verdict engine can weight it above anything the models said.
+    t = time.monotonic()
+    _emit({"kind": "stage", "stage": "verify"})
     _progress(0.45, "Verifying claims against the evidence\u2026")
-    for f in findings:
+    for i, f in enumerate(findings):
         result = verifiers.verify_finding(f, raw_input)
+        _emit({"kind": "verify", "index": i, "status": (result or {}).get("status", "")})
         if result:
             f["_verification"] = result
             # Surface the outcome as its own progress line. A refutation is the
@@ -1254,10 +1471,24 @@ def analyze_vapt_data(api_key: str, analysis_type: str, raw_input: str, usage_si
                 {"additional_remarks": f.get("additional_remarks", "")},
                 f"- Deterministic check: {result['status']}. {result['summary']}",
             )["additional_remarks"]
+    _lap("verify", t)
 
+    # 5. Review.
     if _skeptical_review_enabled():
+        t = time.monotonic()
+        _emit({"kind": "stage", "stage": "review"})
         _progress(0.5, "Starting skeptical review\u2026")
-        findings = _review_findings(findings, raw_input, api_key, usage_sink=usage_sink, progress_cb=progress_cb)
+        findings = _review_findings(findings, raw_input, api_key, usage_sink=usage_sink,
+                                    progress_cb=progress_cb, event_cb=event_cb)
+        _lap("review", t)
+
+    # 6. Coverage.
+    missed = sensors.uncovered(leads, findings)
+    if missed:
+        _progress(0.97, f"{len(missed)} lead(s) from the sweep are not covered by any finding")
+    _emit({"kind": "coverage", "uncovered": [l["id"] for l in missed]})
+    timings["total"] = int((time.monotonic() - clock) * 1000)
+    _meta(uncovered=missed, timings=timings, chunks=len(chunks))
 
     _progress(1.0, "Complete")
     return findings

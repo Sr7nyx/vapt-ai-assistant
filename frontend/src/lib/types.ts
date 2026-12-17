@@ -40,6 +40,44 @@ export interface Job {
   result?: unknown;
   error?: string;
   done: boolean;
+  /** Structured events from the analyze pipeline (see lib/run.ts). */
+  events?: JobEvent[];
+  /** The analyze run's summary: sweep, leads, uncovered leads, timings. */
+  meta?: AnalyzeMeta;
+}
+
+/** A deterministic observation from the sensor sweep, pinned to a line. */
+export interface Lead {
+  id: string;
+  kind: string;
+  label: string;
+  line: number;
+  excerpt: string;
+  cwe: string;
+  severity: string;
+  title: string;
+  detail: string;
+  exchange?: string | null;
+}
+
+export interface Sweep {
+  lines: number;
+  chars: number;
+  exchanges: number;
+  requests: number;
+  responses: number;
+  files: string[];
+  leads: Lead[];
+}
+
+export type JobEvent = { kind: string; seq?: number; ms?: number; [k: string]: unknown };
+
+export interface AnalyzeMeta {
+  sweep?: Omit<Sweep, "leads">;
+  leads?: Lead[];
+  uncovered?: Lead[];
+  timings?: Record<string, number>;
+  chunks?: number;
 }
 
 export interface Overview {

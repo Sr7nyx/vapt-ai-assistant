@@ -6,7 +6,7 @@ import { Job } from "@/lib/types";
 // Polls a background job until done. Reconnects to an already-running job when
 // given its id. If the job can't be reached for several tries (e.g. the server
 // restarted and dropped it), it resolves to an error instead of polling forever.
-export function useJob(token: string | undefined, jobId: string | null): Job | null {
+export function useJob(token: string | undefined, jobId: string | null, intervalMs = 1500): Job | null {
   const [job, setJob] = useState<Job | null>(null);
 
   useEffect(() => {
@@ -31,13 +31,13 @@ export function useJob(token: string | undefined, jobId: string | null): Job | n
           return;
         }
       }
-      if (active) setTimeout(tick, 1500);
+      if (active) setTimeout(tick, intervalMs);
     };
     tick();
     return () => {
       active = false;
     };
-  }, [token, jobId]);
+  }, [token, jobId, intervalMs]);
 
   return job;
 }
