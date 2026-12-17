@@ -20,7 +20,7 @@ import { useSelection } from "@/hooks/useSelection";
 import { MasterCheckbox, RowCheckbox, SelectionBar } from "@/components/SelectionBar";
 import FindingEditor from "@/components/FindingEditor";
 import { sevClass } from "@/components/Severity";
-import ReviewPanel, { VerdictBadge, VerdictChip, ReviewFlag, VerifiedChip } from "@/components/ReviewPanel";
+import ReviewPanel, { VerdictBadge, VerdictChip, ReviewFlag, VerifiedChip, BasisChip } from "@/components/ReviewPanel";
 import EvidenceBench, { Exhibit, Mark } from "@/components/analyzer/EvidenceBench";
 import Pipeline, { analyzeLogged, analyzeRows } from "@/components/analyzer/Pipeline";
 
@@ -59,7 +59,7 @@ const sentKey = (id: string) => `vapt_job_input:${id}`;
 function toneOf(f: F): Exhibit["tone"] {
   const v = (f._verification as Verification | undefined)?.status;
   const r = (f._verdict as VerdictResolution | undefined)?.resolved_status;
-  if (v === "REFUTED" || r === "False Positive") return "bad";
+  if (v === "REFUTED" || v === "NOT APPLICABLE" || r === "False Positive") return "bad";
   if (r === "Confirmed" || v === "CONFIRMED") return "ok";
   return "bone";
 }
@@ -292,7 +292,7 @@ export default function AnalyzerPage() {
         n: f.index + 1,
         line: f.lines[0],
         title: f.title,
-        tone: f.reviewing ? "busy" : f.verify === "REFUTED" || /false positive/i.test(f.verdict || "") ? "bad" : f.verify === "CONFIRMED" ? "ok" : "bone",
+        tone: f.reviewing ? "busy" : f.verify === "REFUTED" || f.verify === "NOT APPLICABLE" || /false positive/i.test(f.verdict || "") ? "bad" : f.verify === "CONFIRMED" ? "ok" : "bone",
       }));
   }, [mode, results, run.findings]);
 
@@ -631,7 +631,8 @@ export default function AnalyzerPage() {
                           <span className="flex flex-wrap items-center gap-1.5 pl-[54px]">
                             <VerdictBadge verdict={f._verdict as VerdictResolution | undefined} />
                             <VerifiedChip verification={f._verification as Verification | undefined} />
-                            <VerdictChip review={f._review as ReviewSummary | undefined} />
+                            <BasisChip verdict={f._verdict as VerdictResolution | undefined} skipCode />
+                            <VerdictChip review={f._review as ReviewSummary | undefined} verdict={f._verdict as VerdictResolution | undefined} />
                             <ReviewFlag review={f._review as ReviewSummary | undefined} />
                             {typeof f.cwe === "string" && f.cwe && <span className="font-mono text-[11.5px] text-muted">{f.cwe}</span>}
                             <span className="min-w-0 max-w-full overflow-hidden"><AssetCell f={f} /></span>

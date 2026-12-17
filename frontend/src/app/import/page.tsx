@@ -14,7 +14,7 @@ import { useToast } from "@/components/Toast";
 import { Spinner } from "@/components/Loading";
 import { DemoQuotaBanner, DemoLimitModal, isDemoLimit } from "@/components/DemoQuota";
 import { verdictOf, sevClass } from "@/components/Severity";
-import { VerdictBadge, VerdictChip, ReviewFlag } from "@/components/ReviewPanel";
+import { VerdictBadge, VerdictChip, ReviewFlag, BasisChip } from "@/components/ReviewPanel";
 import { useSelection } from "@/hooks/useSelection";
 import { MasterCheckbox, RowCheckbox, SelectionBar } from "@/components/SelectionBar";
 import Pipeline, { triageRows, verdictTone } from "@/components/analyzer/Pipeline";
@@ -232,12 +232,13 @@ export default function ImportPage() {
     };
   }, [parsedKey]);
 
-  // Verdicts land like stamps, once each.
+  // Decisions land like stamps, once each. What the reviewer argued is shown
+  // quietly first; the stamp is for the outcome.
   useLayoutEffect(() => {
     if (!listRef.current) return;
     for (const [k, it] of Object.entries(tri.items)) {
       const i = Number(k);
-      if (!it.verdict || stamped.current.has(i)) continue;
+      if (!it.verdict || /^argued|undecided/.test(it.verdict) || stamped.current.has(i)) continue;
       stamped.current.add(i);
       const el = listRef.current.querySelector<HTMLElement>(`[data-verdict="${i}"]`);
       if (el && !motionReduced()) {
@@ -396,6 +397,7 @@ export default function ImportPage() {
                             <>
                               {it.verify === "CONFIRMED" && <span className="text-accent">confirmed in code</span>}
                               {it.verify === "REFUTED" && <span className="text-danger">refuted in code</span>}
+                              {it.verify === "NOT APPLICABLE" && <span className="text-warn">not applicable</span>}
                               {it.skipped ? (
                                 <span className="text-muted/80">{it.skipped}</span>
                               ) : it.reviewing ? (
@@ -409,7 +411,8 @@ export default function ImportPage() {
                           ) : (
                             <span className="flex flex-wrap justify-end gap-1">
                               <VerdictBadge verdict={c._verdict as VerdictResolution | undefined} />
-                              <VerdictChip review={c._review as ReviewSummary | undefined} />
+                              <BasisChip verdict={c._verdict as VerdictResolution | undefined} />
+                              <VerdictChip review={c._review as ReviewSummary | undefined} verdict={c._verdict as VerdictResolution | undefined} />
                               <ReviewFlag review={c._review as ReviewSummary | undefined} />
                             </span>
                           )}

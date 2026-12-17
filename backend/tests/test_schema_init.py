@@ -116,16 +116,17 @@ class TestPrivilegedRole:
         """Regression: the pool uses row_factory=dict_row, so a row is a mapping.
         Indexing it positionally raised KeyError(0) and crashed startup."""
         cur, _, _ = run_init(self.ROLE)
-        assert len(rls_statements(cur)) == 6
+        assert len(rls_statements(cur)) == 8
 
     def test_every_table_gets_rls(self):
         cur, _, _ = run_init(self.ROLE)
-        for table in ("users", "projects", "findings", "llm_usage", "demo_runs", "finding_events"):
+        for table in ("users", "projects", "findings", "llm_usage", "demo_runs", "finding_events", "jobs",
+                      "model_calibration"):
             assert any(table in s for s in rls_statements(cur)), f"{table} not protected"
 
     def test_a_superuser_also_qualifies(self):
         cur, _, _ = run_init({"role_name": "postgres", "rolbypassrls": False, "rolsuper": True})
-        assert len(rls_statements(cur)) == 6
+        assert len(rls_statements(cur)) == 8
 
 
 class TestUnprivilegedRole:
@@ -162,7 +163,7 @@ class TestDegradedEnvironments:
             {"role_name": "postgres", "rolbypassrls": True, "rolsuper": True},
             fail_on=("REVOKE",),
         )
-        assert len(rls_statements(cur)) == 6
+        assert len(rls_statements(cur)) == 8
         assert conn.rollbacks > 0
 
     def test_a_real_schema_error_still_raises(self):

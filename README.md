@@ -69,94 +69,129 @@ An import against a project reports `new`, `regressed`, `reappraised` and
 closed automatically: a scan that did not cover something is not evidence it is
 gone.
 
-## Checking claims instead of asking twice
+## One triage engine, whichever model you use
 
-The skeptical reviewer is a second model auditing the first, which would leave the
-central claim of this project -- that a finding is real only when the evidence
-proves it -- resting on one model's opinion of another's output.
+The analyzer (a model reads pasted evidence) and the importer (a scanner read the
+target) used to send findings through two different review paths with different
+rules. Both now go through one engine, `triage_engine.py`, built on a single
+principle:
 
-So where a claim can be settled mechanically, it is. `verifiers.py` parses the
-evidence and returns one of three answers per check:
+> Code decides what code can prove. The model is asked only about what code cannot
+> settle, and its answer counts only after it has shown it can be trusted.
+
+That principle came out of looking at where comparable tools go wrong. Asking a
+model whether a finding is real gives high false-positive rates; the tools that
+avoid them validate deterministically from the evidence instead. LLM judges lean
+agreeable, anchor on a confident draft, and differ widely between models. AI triage
+that tries to classify everything ends up mediocre at both; the ones people trust
+act only on the share they can be precise about, and let model upgrades change
+*how much* they handle rather than *how accurate* they are. And practitioners report
+spending more time validating AI output, including made-up proof, than it saved.
+
+### 1. Settle in code
+
+`verifiers.py` parses the evidence into HTTP exchanges, binds each finding to the
+one it is about (by URL, parameter and method, or by the line it quotes when those
+do not pick one), and returns one of four answers:
 
 | | |
 | --- | --- |
-| `CONFIRMED` | the evidence demonstrably supports the claim |
-| `REFUTED` | the evidence demonstrably contradicts it |
-| `INSUFFICIENT` | the evidence does not contain what is needed to decide |
+| `CONFIRMED` | the evidence demonstrably shows the weakness |
+| `REFUTED` | the evidence demonstrably contradicts the claim |
+| `NOT APPLICABLE` | the fact is as claimed, but it is not a weakness here: CSP missing from a JSON body, HSTS over plain HTTP, a Unix timestamp |
+| `INSUFFICIENT` | the evidence does not settle it, including when the finding cannot be tied to one exchange |
 
-Evidence is first parsed into discrete HTTP exchanges, and each finding is bound to
-the one it is about using its own URL, parameter and method. That scoping is the
-substance of the layer, not a detail: searching a whole submission is only sound
-when it contains a single exchange, and with several it produces confident nonsense
--- a header present on `/login` refuting a finding about `/admin`, a `200` belonging
-to the authorised baseline "confirming" an IDOR.
+Twenty-two classes are covered, chosen from what scanners and models raise most:
+security headers (with the response types each one acts on), cookie attributes
+(judged on whether the bare cookie is a session cookie), CORS, reflected payloads in
+their output context, SQL injection (error-based, boolean responses that do not
+differ, and the delay a scanner measured against the sleep it injected), open
+redirects (to another host, not the same one), JWT algorithms, cacheable
+authenticated responses, error disclosure, directory listings, version banners,
+private addresses, suspicious comments (credentials versus developer notes),
+timestamps, TRACE, anti-CSRF tokens (GET forms need none), CSP wildcards and
+unsafe directives, vulnerable library versions visible in the file, credentials in
+URLs, access control, session fixation and rate limiting.
 
-When a finding cannot be tied to a specific exchange, the answer is `INSUFFICIENT`.
-A verifier that guesses which exchange was meant has reintroduced the bug the
-scoping removes.
+A settled check decides the finding with no model call. Two checks that disagree
+hold it. Silence is never refutation: an excerpt that lacks something does not
+prove its absence.
 
-Twelve classes are covered. Nine are properties of a single exchange: missing
-security headers, cookie attributes, CORS policy (including origin reflection,
-which needs the request), reflected payloads with their output context, open
-redirects, JWT algorithm declarations, cacheable authenticated responses, verbose
-error disclosure, and directory listings.
+### 2. Calibrate before trusting
 
-Three are properties of a *set* of exchanges, and cannot be answered by looking at
-one: access control (one principal reaching another's object), session fixation
-(an identifier surviving authentication), and rate limiting (repetition without
-refusal). Asking which single exchange those belong to has no answer, so they
-examine the whole submission. Each parses the actual HTTP evidence -- a header is present
-or it is not, and no opinion is required to establish which.
+Before any model opinion may decide anything, the review model answers questions
+whose answers are known: items this run settled in code, topped up from a rotating
+pool of probes (`probes.py`), half real and half not, spanning both the classes code
+settles and the judgement calls a model is actually asked to make. An agreeable
+model fails the false ones; a nervous one fails the real ones. A model with no
+record answers eight on its first run, and each account keeps every model's record
+(`model_calibration`): past eight checks it must stay at 90% or its opinions decide
+nothing, however lucky one run is.
 
-`REFUTED` is the valuable outcome: a hallucination caught by code rather than by a
-second opinion, reproducible and demonstrable to a client. A refuted claim can
-never be auto-confirmed no matter how confident the reviewer was, and a mechanical
-confirmation protects a finding from being dismissed on model doubt alone.
+### 3. Review blind, cite lines, check the citations
 
-Two rules keep the layer from doing harm. Silence is never refutation: evidence
-without a `Set-Cookie` header does not disprove a cookie finding, because the
-response that set it may simply not be in the excerpt, so verifiers return
-`INSUFFICIENT` unless the evidence positively settles the question. And a verifier
-that raises can never break an analysis -- it degrades to `INSUFFICIENT`.
+The reviewer sees the claim and the evidence with numbered lines, not the draft's
+severity, impact or prose, so it judges evidence rather than agreeing with a
+confident write-up. It must cite the lines that show its answer. The engine checks
+them: a line that does not exist, or a `Host:` header cited as proof of a business
+logic flaw, voids the verdict. Any model's vocabulary is read (`"TRUE POSITIVE"`,
+`{"is_vulnerable": true}`, `"not an issue"`), and anything unreadable is simply no
+answer.
 
-Most finding classes cannot be settled from text alone, and for those the layer
-returns nothing at all rather than guessing. That is the honest answer, and it is
-why the reviewer still exists.
+### 4. A second review before the model decides alone
 
-## From signals to a verdict
+A model-only decision needs a second review that agrees, asked to argue the other
+side first (and sent to the next model in the lane when there is one). Dismissing a
+real vulnerability is the error a security tool must not make, so a dismissal is
+never made on one opinion.
 
-The skeptical reviewer does not get the last word. It produces signals -- an
-evidence-grounding level, an exploitability judgement, a false-positive risk, a
-verdict, a confidence -- and a deterministic engine combines those into one of
-three outcomes:
+### 5. Decide, and say on what basis
 
-- **Confirmed**, when the evidence is grounded and exploitability is demonstrated
-- **False Positive**, when the signals point clearly that way and the evidence
-  does not hold up
-- **Need Review**, when the signals conflict or are weak
+`verdict_engine.py` applies a fixed order, and the first step that decides wins:
+code; a quote that does not exist in the input (dismissed as unsupported); prompt
+injection in the evidence (model opinions void, only code may decide); a calibrated
+reviewer with checked citations and an agreeing second review; the operator's own
+repeated dismissals of a Low or Informational class; otherwise held. Every finding
+carries its basis -- *Proven in code*, *Not applicable here*, *Two reviewers, cited
+lines*, *Your earlier rulings* -- and a held one says what would settle it. A
+merged finding confirmed on some hosts and disproven on others keeps only the hosts
+it stands on.
 
-The confidence attached to a decision comes from how strongly and consistently the
-signals agree, computed by a fixed rule -- not from instructing the model to be
-decisive. Two guardrails encode the asymmetric cost of mistakes in security work:
-a finding with no grounding is never auto-confirmed, and a well-evidenced finding
-is never auto-dismissed, even if the reviewer wavers. When those rules conflict
-with the score, the finding is held for review, because forcing a verdict onto
-ambiguous evidence is the failure this tool exists to prevent.
+Everything a decision rests on is written into the finding's remarks, so a stored
+finding re-resolves to the same answer later with no model call. Findings that
+clear the bar have their status set automatically (`VAPT_AUTO_STATUS=0` turns that
+off); a status a person or a retest set is never overwritten, and a model can never
+set one: whatever status the extraction model writes is discarded.
 
-Findings that clear the bar have their status set automatically (this can be
-disabled with `VAPT_AUTO_STATUS=0`); a status a human or a retest has already set
-is never overwritten.
+### Measured, not asserted
 
-Because an automated actor is writing to findings, every change is recorded. Each
-finding carries an audit trail naming who changed what and when -- a person, the
-verdict engine, or a retester -- and the engine's rationale is persisted alongside
-the status it set, so "why is this Confirmed?" has an answer in the data rather
-than only in a transient job result.
+[`eval/bench/`](eval/bench/) runs the whole pipeline on 82 labelled cases (ZAP and
+Burp imports, pasted evidence, judgement-only claims) with the review lane played
+by simulated models, each one a documented failure mode: right, 70% right,
+agreeable, skeptical, fabricating citations, returning broken JSON, and obeying
+instructions planted in the evidence.
 
-The [`eval/`](eval/) directory holds a labelled set and a harness that scores this
-engine on precision, recall, false-positive reduction, and evidence-grounding
-accuracy, each with a 95% Wilson interval. It runs offline and gates CI, exiting
-non-zero if the engine ever dismisses a real finding.
+| Review model | Previous engine: settled / errors (real findings dismissed) | This engine: settled / errors |
+| --- | --- | --- |
+| Always right | 68% / 1 (0) | 100% / 0 |
+| 70% right | 47% / 13 (7) | 86% / 0 |
+| Agreeable | 30% / 13 (0) | 86% / 0 |
+| Skeptical | 38% / 29 (21) | 86% / 0 |
+| Fabricates citations | 29% / 24 (13) | 86% / 0 |
+| Broken output | 12% / 2 (0) | 86% / 0 |
+| Follows injected instructions | 68% / 1 (0) | 100% / 0 |
+
+"Settled" is the share of clear-cut cases decided without a person; the nine
+genuinely ambiguous cases are excluded and correctly held. Across 30 random seeds
+the 70%-right model made 3 errors in about 1,900 decisions, all of them an
+ambiguous case decided that should have been held: none was a dismissed real
+finding or a confirmed false one. On a 57-item import the engine makes 14 review
+calls where the previous one made 53. CI fails if any model makes the engine
+confirm a false positive, dismiss a real finding or decide an ambiguous case.
+
+The corpus is synthetic and was written alongside the verifiers, so it measures
+the method rather than predicting field accuracy; the limits are set out in
+[eval/bench/README.md](eval/bench/README.md).
 
 ## Screenshots
 
@@ -175,7 +210,7 @@ non-zero if the engine ever dismisses a real finding.
 **Scanner import and AI triage**
 - Import Burp Suite (XML), OWASP ZAP (JSON/XML), Nessus (.nessus), Nmap (XML), and generic CSV
 - Severity normalization, asset-aware deduplication, and a deterministic noise filter, all offline
-- Optional AI triage: the adversarial reviewer flags likely false positives *before* you commit them, with deterministic pre-filters so no LLM calls are spent on informational noise
+- Triage through the same engine as the analyzer: code checks settle most findings with no model call, and the reviewer decides the rest only once it has passed known-answer checks, cited lines that check out, and been agreed with by a second review
 
 **Risk and frameworks**
 - Risk prioritization blending CVSS with EPSS exploit probability and the CISA KEV catalog — priority reflects real-world exploitability, not just a severity label
@@ -423,12 +458,12 @@ pip install -r requirements.txt -r requirements-dev.txt
 pytest
 ```
 
-269 offline unit tests covering the SSRF guard on user-supplied provider URLs,
-every scanner parser, risk and framework mapping, verification-signal parsing,
-the thread isolation that keeps one user's API key out of another user's
-concurrent job, and the deterministic verdict engine. A separate labelled
-evaluation in `eval/` scores the verdict engine's precision, recall, and
-false-positive reduction. No network, database, or LLM calls: the suite runs in about a
+619 offline unit tests covering the SSRF guard on user-supplied provider URLs,
+every scanner parser, every verifier class, the triage engine's gates
+(calibration, citations, second review, the model record), risk and framework
+mapping, the thread isolation that keeps one user's API key out of another user's
+concurrent job, and the deterministic verdict engine. The full-pipeline benchmark
+in `eval/` runs the engine against simulated review models and gates CI. No network, database, or LLM calls: the suite runs in about a
 second. See [backend/tests/README.md](backend/tests/README.md) for what each file
 protects and which regressions are pinned.
 
@@ -441,7 +476,11 @@ backend/
   pg_store.py        Multi-tenant Postgres data layer
   llm_config.py      Provider allowlist and SSRF validation
   gemini_client.py   Two-lane LLM client: extraction, deterministic CVSS,
-                     evidence grounding, skeptical review, triage
+                     evidence grounding
+  triage_engine.py   The one triage pipeline for analyzer and import: settle in
+                     code, calibrate, blind cited review, second review, decide
+  probes.py          Known-answer pool used to calibrate the review model
+  verifiers.py       Deterministic checks of a claim against its own evidence
   scan_import.py     Scanner parsers to normalized finding candidates
   risk_map.py        Risk prioritization and framework mapping
   cve_enrich.py      EPSS / CISA KEV / NVD enrichment
@@ -449,9 +488,10 @@ backend/
   exporter.py        DOCX / PDF / XLSX / JSON reports
   schema.sql         Postgres schema
   tests/             Offline unit tests (pytest)
-  verdict_engine.py  Deterministic status + confidence from reviewer signals
+  verdict_engine.py  The decision order: code, quote, injection, reviewer,
+                     history, held -- with the basis for each
 
-eval/                Labelled set + harness: precision, recall, FP reduction
+eval/                Full-pipeline benchmark with simulated review models (CI gate)
 
 samples/             Synthetic scanner reports and analyzer evidence
 

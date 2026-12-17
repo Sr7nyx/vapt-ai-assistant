@@ -125,18 +125,34 @@ class TestFallbacks:
         assert text
 
 
+def _prompt(evidence, excerpted=False):
+    import triage_engine
+    messages, _ = triage_engine.build_review_prompt(SQLI, evidence, excerpted=excerpted)
+    return messages[-1]["content"]
+
+
 class TestPromptDisclosure:
     def test_full_input_is_not_described_as_an_excerpt(self):
-        prompt = gemini_client._build_review_prompt(SQLI, EVIDENCE)
-        assert "ORIGINAL INPUT" in prompt
+        prompt = _prompt(EVIDENCE)
+        assert "complete evidence" in prompt
         assert "EXCERPT" not in prompt
 
     def test_excerpted_input_is_declared_to_the_reviewer(self):
         """If the reviewer is not told the input was narrowed, it can read a
         trimmed section as missing evidence and mark a sound finding unverified."""
-        prompt = gemini_client._build_review_prompt(SQLI, LARGE)
+        text, excerpted = gemini_client._relevant_input_slice(SQLI, LARGE)
+        prompt = _prompt(text, excerpted)
         assert "EXCERPT" in prompt
         assert "do not treat omitted material as absent evidence" in prompt
+
+    def test_the_draft_opinion_is_not_shown_to_the_reviewer(self):
+        """Blind review: the reviewer judges the evidence, not a confident write-up."""
+        f = dict(SQLI, impact="Total compromise of the database", severity="Critical",
+                 description="This is definitely exploitable.")
+        import triage_engine
+        prompt = triage_engine.build_review_prompt(f, EVIDENCE)[0][-1]["content"]
+        assert "Total compromise" not in prompt and "definitely exploitable" not in prompt
+        assert "Critical" not in prompt.split("Respond with ONLY")[0]
 
 
 class TestBudgetConfiguration:

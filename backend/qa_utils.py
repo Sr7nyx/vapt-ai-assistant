@@ -75,6 +75,8 @@ def summarize_qa(finding):
     warnings, cautions = [], []
     if injection:
         warnings.append("Prompt-injection indicators in source")
+    if "FABRICATED QUOTE" in ar:
+        warnings.append("Quoted evidence not found in the input")
     if grounding == "UNVERIFIED":
         warnings.append("Evidence unverified (possibly fabricated)")
     if severity_mismatch:
@@ -162,6 +164,11 @@ def review_summary(finding):
         "grounding": qa.get("grounding", ""),
         "injection": bool(qa.get("injection")),
         "severity_mismatch": bool(qa.get("severity_mismatch")),
+        "citations": "",
+        "citation_detail": "",
+        "calibration": "",
+        "second_review": "",
+        "fabricated": False,
         "warnings": list(qa.get("warnings") or []),
         "cautions": list(qa.get("cautions") or []),
         "level": qa.get("level", "none"),
@@ -182,4 +189,16 @@ def review_summary(finding):
 
     out["severity_disagreement"] = bool(re.search(r"REVIEWER DISAGREES ON SEVERITY", text, re.I))
     out["reviewed"] = bool(out["verdict"])
+
+    # What the triage engine recorded about how far the review can be trusted.
+    # Read back from the remarks so a stored finding re-resolves to the same
+    # decision with no model call.
+    m = re.search(r"Reviewer citations:\s*(verified|rejected)\s*\(([^)]*)\)", text, re.I)
+    out["citations"] = m.group(1).lower() if m else ""
+    out["citation_detail"] = m.group(2).strip() if m else ""
+    m = re.search(r"Reviewer calibration:\s*(passed|failed|not run)", text, re.I)
+    out["calibration"] = m.group(1).lower() if m else ""
+    m = re.search(r"Second review[^\n]*?-\s*(agrees|disagrees)\b", text, re.I)
+    out["second_review"] = m.group(1).lower() if m else ""
+    out["fabricated"] = "FABRICATED QUOTE" in text
     return out

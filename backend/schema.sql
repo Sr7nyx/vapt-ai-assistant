@@ -77,6 +77,16 @@ create table if not exists llm_usage (
 );
 create index if not exists idx_usage_user on llm_usage(user_id);
 
+-- Each review model's record on known-answer checks, per account (triage_engine).
+create table if not exists model_calibration (
+    user_id    text not null,
+    model      text not null,
+    passed     integer default 0,
+    total      integer default 0,
+    updated_at timestamptz default now(),
+    primary key (user_id, model)
+);
+
 
 -- Row level security -----------------------------------------------------------
 -- Supabase exposes every public-schema table through PostgREST, reachable with the
@@ -97,6 +107,8 @@ ALTER TABLE findings       ENABLE ROW LEVEL SECURITY;
 ALTER TABLE llm_usage      ENABLE ROW LEVEL SECURITY;
 ALTER TABLE demo_runs      ENABLE ROW LEVEL SECURITY;
 ALTER TABLE finding_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE jobs           ENABLE ROW LEVEL SECURITY;
+ALTER TABLE model_calibration ENABLE ROW LEVEL SECURITY;
 
 REVOKE ALL ON users          FROM anon, authenticated;
 REVOKE ALL ON projects       FROM anon, authenticated;
@@ -104,3 +116,5 @@ REVOKE ALL ON findings       FROM anon, authenticated;
 REVOKE ALL ON llm_usage      FROM anon, authenticated;
 REVOKE ALL ON demo_runs      FROM anon, authenticated;
 REVOKE ALL ON finding_events FROM anon, authenticated;
+REVOKE ALL ON jobs           FROM anon, authenticated;
+REVOKE ALL ON model_calibration FROM anon, authenticated;

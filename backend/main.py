@@ -36,6 +36,7 @@ from urllib.parse import urlparse
 from openai import OpenAI
 
 import gemini_client
+import triage_engine
 import sensors
 import llm_config
 import scan_import
@@ -622,6 +623,22 @@ def _group_results(findings):
         if len(items) == 1:
             out.append(items[0])
             continue
+        # A member the engine dismissed does not ride along inside a finding that
+        # stands on other assets: the report would list a host that is not
+        # affected. It is named in the remarks instead.
+        standing = [x for x in items if x.get("status") != "False Positive"]
+        dismissed = [x for x in items if x.get("status") == "False Positive"]
+        if standing and dismissed:
+            items = standing
+            excluded = "; ".join(
+                f"{x.get('affected_url') or x.get('affected_host') or 'an instance'} "
+                f"({((x.get('_verdict') or {}).get('rationale') or 'dismissed')[:140]})" for x in dismissed[:6])
+            for x in items:
+                x["additional_remarks"] = (str(x.get("additional_remarks") or "") +
+                                           f"\n- Excluded instance(s): {excluded}").strip()
+            if len(items) == 1:
+                out.append(items[0])
+                continue
         merged = finding_merge.merge(items)
         # Where each instance was quoted from, so the merged finding still points
         # at every line of evidence behind it.
@@ -828,6 +845,21 @@ def _event_sink(job):
     return ev
 
 
+def _operator_context(user_id):
+    """The account's adjudicated findings (precedents for the reviewer) and the
+    classes it has repeatedly dismissed (priors). Fetched once per job. Either may
+    be missing; neither is needed for a run to complete."""
+    try:
+        history = store.get_findings_by_user(user_id)
+    except Exception:
+        history = None
+    try:
+        prior_rows = learning.priors(history or [], store.get_correction_events(user_id))
+    except Exception:
+        prior_rows = None
+    return history, prior_rows
+
+
 def _run_analyze(jid: str, user_id: str, api_key: str, analysis_type: str, raw_input: str, lanes: dict):
     job = _job(jid)
     try:
@@ -848,12 +880,14 @@ def _run_analyze(jid: str, user_id: str, api_key: str, analysis_type: str, raw_i
 
         ev = _event_sink(job)
         meta: dict = {}
+        history, prior_rows = _operator_context(user_id)
         # Lane overrides are thread-local, so this job's provider/model choice
         # cannot bleed into any other user's concurrent job.
         with gemini_client.lane_config(lanes):
             findings = gemini_client.analyze_vapt_data(
                 api_key, analysis_type, raw_input, usage_sink=usage_records, progress_cb=cb,
-                event_cb=ev, meta_sink=meta,
+                event_cb=ev, meta_sink=meta, history=history, prior_rows=prior_rows,
+                record=triage_engine.StoreRecord(store, user_id),
             )
         job["meta"] = meta
         try:
@@ -1097,17 +1131,12 @@ def _run_triage(jid: str, user_id: str, api_key: str, candidates: List[dict], la
                 # more than the analysis it is recording.
                 store.save_job(job)
 
+        history, prior_rows = _operator_context(user_id)
         with gemini_client.lane_config(lanes):
-            # The account's own adjudicated findings, so the reviewer sees how this
-            # operator has ruled on similar things. Fetched once for the batch
-            # rather than per candidate.
-            try:
-                history = store.get_findings_by_user(user_id)
-            except Exception:
-                history = None
             result = gemini_client.triage_findings(
                 api_key, candidates, usage_sink=usage_records, progress_cb=cb, history=history,
-                event_cb=_event_sink(job),
+                event_cb=_event_sink(job), record=triage_engine.StoreRecord(store, user_id),
+                prior_rows=prior_rows,
             )
         try:
             store.record_usage_batch(user_id, usage_records)

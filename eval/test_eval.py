@@ -1,6 +1,9 @@
-"""Smoke test for the evaluation harness: it must run, and on the shipped
-labelled set the engine must make no dangerous dismissals and no false
-confirmations. This turns the central claim into a CI gate."""
+"""The evaluation as a CI gate.
+
+The full pipeline must make no false confirmation, no dismissal of a real finding
+and no decision on an ambiguous one, whichever simulated model reviews; and a
+model's opinion alone, with no calibration, citations or second review, must
+decide nothing."""
 import json
 import os
 import sys
@@ -17,18 +20,39 @@ def _result():
     return run_eval.evaluate(data["cases"])
 
 
+sys.path.insert(0, os.path.join(HERE, "bench"))
+import run_bench  # noqa: E402
+import personas  # noqa: E402
+
+
+class TestPipeline:
+    def test_no_model_makes_the_engine_err(self):
+        for p in personas.PERSONAS:
+            m, rows = run_bench.score(run_bench.run(p)[0])
+            bad = [r for r in rows if r["outcome"] not in ("ok", "ok (held)", "held")]
+            assert not bad, (p, bad)
+
+    def test_a_good_reviewer_settles_nearly_everything(self):
+        m, _ = run_bench.score(run_bench.run("oracle")[0])
+        assert m["auto_rate"] >= 0.95
+
+    def test_code_alone_settles_most_of_it(self):
+        """The floor: a model whose answers cannot even be parsed."""
+        m, _ = run_bench.score(run_bench.run("broken")[0])
+        assert m["auto_rate"] >= 0.8
+
+
+class TestOpinionsAlone:
+    def test_recorded_opinions_decide_nothing(self):
+        assert _result()["decided"] == 0
+
+
 class TestHarness:
     def test_runs_and_reports_every_case(self):
         r = _result()
         assert r["n"] == len(json.load(open(os.path.join(HERE, "dataset.json")))["cases"])
         assert len(r["per_case"]) == r["n"]
 
-    def test_no_false_positive_is_confirmed(self):
-        assert r_confusion()["fp"] == 0
-
-    def test_no_real_finding_is_dismissed(self):
-        """The error a security tool must not make."""
-        assert r_confusion()["fn"] == 0
 
     def test_wilson_interval_is_sane(self):
         # At p = 1.0 the Wilson upper bound is legitimately just below 1.0 and the

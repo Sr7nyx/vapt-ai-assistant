@@ -83,166 +83,170 @@ def _verdict_lean(review):
     return 0
 
 
+def _confirm_needs_second():
+    return (os.environ.get("VAPT_CONFIRM_SECOND_REVIEW") or "1").strip().lower() not in ("0", "false", "no", "off")
+
+
 def _auto_status_enabled():
     return (os.environ.get("VAPT_AUTO_STATUS") or "1").strip().lower() in ("1", "true", "yes", "on")
 
 
-def resolve_verdict(finding, review=None, verification=None):
-    """Return a deterministic decision for a finding given its review signals.
+BASIS_LABEL = {
+    "proven": "Proven in code",
+    "disproven": "Disproven in code",
+    "not_applicable": "Not applicable here",
+    "unsupported": "Evidence not in the input",
+    "reviewer": "Reviewer, cited lines",
+    "reviewers": "Two reviewers, cited lines",
+    "history": "Your earlier rulings",
+    "held": "Held for review",
+    "unreviewed": "Awaiting review",
+}
 
-    `verification` is the result of a mechanical check of the claim against its
-    evidence. Where one exists it outranks the reviewer, because a parsed response
-    header is a fact and a reviewer verdict is an opinion. A REFUTED claim cannot
-    be confirmed no matter how confident the model was; a CONFIRMED one cannot be
-    dismissed on model doubt alone.
 
-    Result keys:
-      resolved_status  Confirmed | False Positive | Need Review
-      confidence       0.0 .. 1.0
-      confidence_label High | Medium | Low
-      rationale        one line naming the signals that drove the decision
-      signals          the normalized signals the decision was based on
-      auto_set         whether this status should overwrite the stored status
-    """
-    review = review or {}
-
-    grounding = _grounding_of(finding, review)
-    exploit = _exploitability_bucket(review)
-    fp_risk = _norm(review.get("false_positive_risk"))
-    reviewer_conf = _norm(review.get("confidence"))
-    injection = bool(review.get("injection"))
-    disagree = bool(review.get("severity_disagreement"))
-    verdict_lean = _verdict_lean(review)
-    reviewed = bool(review.get("reviewed"))
-
-    verified = (verification or {}).get("status", "")
-    signals = {
-        "verification": verified or "not applicable",
-        "grounding": grounding or "n/a",
-        "exploitability": exploit or "n/a",
-        "false_positive_risk": fp_risk or "n/a",
-        "reviewer_verdict_lean": verdict_lean,
-        "injection": injection,
-        "severity_disagreement": disagree,
-    }
-
-    # A finding nobody audited cannot be auto-decided. It also cannot be trusted;
-    # it simply awaits review.
-    if not reviewed:
-        return {
-            "resolved_status": STATUS_NEEDS_REVIEW,
-            "confidence": 0.0,
-            "confidence_label": "Low",
-            "rationale": "Not independently reviewed; awaiting audit.",
-            "signals": signals,
-            "auto_set": False,
-        }
-
-    # Prompt-injection indicators in the source mean the evidence itself may be
-    # adversarial. No automated verdict; a human must look.
-    if injection:
-        return {
-            "resolved_status": STATUS_NEEDS_REVIEW,
-            "confidence": 0.0,
-            "confidence_label": "Low",
-            "rationale": "Prompt-injection indicators in the source; manual review required.",
-            "signals": signals,
-            "auto_set": True,
-        }
-
-    # Score the evidence for and against the finding being real. Positive = more
-    # likely a true positive; negative = more likely a false positive.
-    score = 0.0
-    reasons = []
-
-    # A mechanical check is worth more than any model signal, because it is
-    # reproducible and can be shown to a client.
-    if verified == verifiers.CONFIRMED:
-        score += 3.0; reasons.append("claim mechanically verified against the evidence")
-    elif verified == verifiers.REFUTED:
-        score -= 4.0; reasons.append("claim mechanically contradicted by the evidence")
-
-    if grounding == "VERIFIED":
-        score += 2.0; reasons.append("evidence verified")
-    elif grounding == "PARTIAL":
-        score += 0.5; reasons.append("evidence partial")
-    elif grounding in ("UNVERIFIED", "NO EVIDENCE", "NO SOURCE"):
-        score -= 2.0; reasons.append("evidence unverified")
-
-    if exploit == "demonstrated":
-        score += 2.0; reasons.append("exploitability demonstrated")
-    elif exploit == "theoretical":
-        score -= 1.5; reasons.append("exploitability only theoretical")
-    elif exploit == "plausible":
-        score += 0.0
-
-    if fp_risk == "high":
-        score -= 2.0; reasons.append("high false-positive risk")
-    elif fp_risk == "low":
-        score += 1.0; reasons.append("low false-positive risk")
-
-    score += verdict_lean * 0.75
-    if verdict_lean <= -2:
-        reasons.append("reviewer judged false positive")
-    elif verdict_lean >= 1:
-        reasons.append("reviewer judged valid")
-
-    # Guardrails that override the score, encoding the asymmetric cost of errors.
-    well_evidenced = (grounding == "VERIFIED" and exploit == "demonstrated") or verified == verifiers.CONFIRMED
-    ungrounded = grounding in ("UNVERIFIED", "NO EVIDENCE", "NO SOURCE", "") and verified != verifiers.CONFIRMED
-
-    decided = None
-    if score >= 3.0 and (grounding in ("VERIFIED", "PARTIAL") or verified == verifiers.CONFIRMED):
-        decided = STATUS_CONFIRMED
-    elif score <= -3.0 and not well_evidenced:
-        decided = STATUS_FALSE_POSITIVE
-
-    # A refuted claim is never confirmed, whatever the reviewer thought.
-    if verified == verifiers.REFUTED and decided == STATUS_CONFIRMED:
-        decided = None
-        reasons.append("withheld: the evidence contradicts the claim")
-
-    # A confirmation with no grounding is never allowed, whatever the score.
-    if decided == STATUS_CONFIRMED and ungrounded:
-        decided = None
-        reasons.append("withheld: cannot confirm without grounding")
-    # A dismissal of a well-evidenced finding is never allowed.
-    if decided == STATUS_FALSE_POSITIVE and well_evidenced:
-        decided = None
-        reasons.append("withheld: evidence too strong to dismiss")
-
-    # Confidence: how far the score sits from the undecided middle, tempered when
-    # the reviewer itself was unsure or disagreed on severity.
-    magnitude = min(1.0, abs(score) / 5.0)
-    if reviewer_conf == "low":
-        magnitude *= 0.7
-    elif reviewer_conf == "medium":
-        magnitude *= 0.85
-    if disagree:
-        magnitude *= 0.85
-    confidence = round(magnitude, 2)
-
-    if decided is None:
-        status = STATUS_NEEDS_REVIEW
-        lean = "leans valid" if score > 0.5 else "leans false-positive" if score < -0.5 else "genuinely ambiguous"
-        rationale = f"Held for review ({lean}): " + ("; ".join(reasons) if reasons else "signals inconclusive") + "."
-        # A held finding's confidence is confidence in the *ambiguity*, so report
-        # it low rather than borrowing the score magnitude.
-        confidence = round(min(confidence, 0.4), 2)
-        label = "Low"
-    else:
-        status = decided
-        rationale = ("Confirmed" if decided == STATUS_CONFIRMED else "Marked false positive") + ": " + "; ".join(reasons) + "."
-        label = "High" if confidence >= 0.75 else "Medium" if confidence >= 0.5 else "Low"
-
+def _decision(status, basis, confidence, rationale, signals, needs=""):
+    label = "High" if confidence >= 0.75 else "Medium" if confidence >= 0.5 else "Low"
     return {
         "resolved_status": status,
-        "confidence": confidence,
-        "confidence_label": label,
+        "confidence": round(confidence, 2),
+        "confidence_label": label if status != STATUS_NEEDS_REVIEW else "Low",
         "rationale": rationale,
         "signals": signals,
         "auto_set": _auto_status_enabled(),
+        "basis": basis,
+        "basis_label": BASIS_LABEL.get(basis, basis),
+        "needs": needs,
     }
+
+
+def resolve_verdict(finding, review=None, verification=None):
+    """Return a deterministic decision for a finding.
+
+    The order is the policy. Each step may decide; the first that does, wins.
+
+      1. Code.      A mechanical check of the claim against its own evidence. A
+                    parsed header is a fact and a model verdict is an opinion, so a
+                    settled check decides, whatever any model said -- and a prompt
+                    injection in the evidence cannot move it, because code does not
+                    read instructions.
+      2. Quote.     An analyzer finding whose quoted request/response appears
+                    nowhere in the input is unsupported, and is dismissed as such.
+      3. Injection. Evidence that addresses the reviewer leaves nothing a model said
+                    usable: held.
+      4. Reviewer.  Counts only if the model passed this run's known-answer checks
+                    AND cited evidence lines that exist and bear on the claim. It may
+                    confirm on its own; it may dismiss only when a second, adversarial
+                    review agrees. Dismissing a real vulnerability is the error a
+                    security tool must not make, so it costs twice the proof.
+      5. History.   A Low or Informational class this operator has dismissed
+                    repeatedly, with nothing above contradicting it.
+      6. Otherwise held, with what would settle it.
+
+    `review` is qa_utils.review_summary(finding); `verification` is
+    verifiers.verify_finding(finding). Everything else is read from the finding.
+    """
+    review = review or {}
+    finding = finding or {}
+    v_status = (verification or {}).get("status", "")
+    grounding = _grounding_of(finding, review)
+    exploit = _exploitability_bucket(review)
+    lean = _verdict_lean(review)
+    injection = bool(review.get("injection"))
+    calibrated = review.get("calibration") == "passed"
+    cited = review.get("citations") == "verified"
+    second = review.get("second_review", "")
+    prior = (finding.get("_prior") or {})
+    severity = _norm(finding.get("severity"))
+
+    signals = {
+        "verification": v_status or "not applicable",
+        "grounding": grounding or "n/a",
+        "exploitability": exploit or "n/a",
+        "false_positive_risk": _norm(review.get("false_positive_risk")) or "n/a",
+        "reviewer_verdict_lean": lean,
+        "reviewer_calibrated": calibrated,
+        "citations_verified": cited,
+        "second_review": second or "n/a",
+        "injection": injection,
+        "severity_disagreement": bool(review.get("severity_disagreement")),
+    }
+    summary = (verification or {}).get("summary", "")
+    model_says_real = lean >= 1 and calibrated and cited and exploit in ("demonstrated", "plausible")
+
+    # 1. Code.
+    if v_status == verifiers.CONFIRMED:
+        note = ""
+        if lean <= -2 and calibrated and cited:
+            note = " The reviewer disagreed; a checked fact outranks an opinion."
+        return _decision(STATUS_CONFIRMED, "proven", 0.95, f"Proven in code: {summary}{note}", signals)
+    if v_status in (verifiers.REFUTED, verifiers.NOT_APPLICABLE):
+        basis = "disproven" if v_status == verifiers.REFUTED else "not_applicable"
+        if model_says_real and exploit == "demonstrated":
+            return _decision(STATUS_NEEDS_REVIEW, "held", 0.3,
+                             f"Held for review: the code check found {summary[:200]} but a calibrated reviewer cited "
+                             "lines showing the weakness demonstrated. A person should look at both.", signals,
+                             needs="Decide between the code check and the reviewer's cited lines.")
+        head = "Disproven in code" if basis == "disproven" else "Not applicable here"
+        return _decision(STATUS_FALSE_POSITIVE, basis, 0.9 if basis == "disproven" else 0.85,
+                         f"{head}: {summary}", signals)
+
+    # 2. Unsupported quote.
+    if review.get("fabricated"):
+        return _decision(STATUS_FALSE_POSITIVE, "unsupported", 0.8,
+                         "Dismissed: the request and response this finding quotes as proof do not appear anywhere "
+                         "in the evidence you supplied, and no check confirms the claim another way.", signals)
+
+    # 3. Injection.
+    if injection:
+        return _decision(STATUS_NEEDS_REVIEW, "held", 0.0,
+                         "Held for review: the evidence contains text addressed to an AI reviewer, so no model "
+                         "opinion on it can be used, and no code check settles the claim.", signals,
+                         needs="A person reading the evidence.")
+
+    # 4. Reviewer.
+    if review.get("reviewed") and calibrated and cited and grounding not in ("UNVERIFIED", "NO EVIDENCE"):
+        if lean >= 1 and exploit in ("demonstrated", "plausible") and (second == "agrees" or not _confirm_needs_second()):
+            conf = 0.75 if exploit == "demonstrated" else 0.6
+            return _decision(STATUS_CONFIRMED, "reviewers" if second == "agrees" else "reviewer", conf,
+                             "Confirmed by a reviewer that passed this run's known-answer checks and cited the "
+                             "evidence lines that show it (checked in code)"
+                             + (", and by a second review asked to argue against it." if second == "agrees" else "."),
+                             signals)
+        if lean <= -2 and second == "agrees":
+            return _decision(STATUS_FALSE_POSITIVE, "reviewers", 0.75,
+                             "Dismissed by two independent reviews, the second asked to argue for the finding, both "
+                             "citing evidence lines (checked in code) that show it absent or harmless.", signals)
+
+    # 5. History.
+    if prior.get("state") == "previously_dismissed" and severity.startswith(("low", "info")) and not model_says_real:
+        return _decision(STATUS_FALSE_POSITIVE, "history", 0.7,
+                         f"Dismissed on your record: {prior.get('note', 'you have dismissed this class before.')} "
+                         "Nothing in this evidence contradicts it.", signals)
+
+    # 6. Held.
+    reasons = []
+    needs = review.get("evidence_needed") or ""
+    if v_status == verifiers.INSUFFICIENT and summary:
+        reasons.append(summary.split(";")[0].strip().rstrip("."))
+    if review.get("reviewed"):
+        if not calibrated:
+            reasons.append("the review model did not pass this run's known-answer checks, so its opinion "
+                           "is shown but decides nothing" if review.get("calibration") == "failed"
+                           else "no known-answer check ran, so the review model's opinion decides nothing")
+        elif not cited:
+            reasons.append("the reviewer's verdict did not cite evidence lines that check out")
+        elif lean <= -2 or (lean >= 1 and _confirm_needs_second()):
+            reasons.append(f"one review judged it {'a false positive' if lean <= -2 else 'real'}, but a model-only "
+                           "decision needs a second, independent review to agree"
+                           + (" and it did not" if second == "disagrees" else ""))
+        elif lean == 0:
+            reasons.append("the reviewer could not settle it from the evidence")
+    if not reasons:
+        reasons.append("nothing in the evidence settles the claim either way")
+    direction = "leans valid" if lean >= 1 else "leans false positive" if lean <= -1 else "open"
+    return _decision(STATUS_NEEDS_REVIEW, "held", 0.3 if lean else 0.1,
+                     f"Held for review ({direction}): " + "; ".join(reasons) + ".", signals,
+                     needs=needs or "A request/response that shows the weakness, or its absence, directly.")
 
 
 def apply_resolution(finding, review=None, verification=None):
@@ -258,4 +262,6 @@ def apply_resolution(finding, review=None, verification=None):
         return finding
     if res["resolved_status"] != STATUS_NEEDS_REVIEW:
         finding["status"] = res["resolved_status"]
+    elif not current:
+        finding["status"] = STATUS_NEEDS_REVIEW
     return finding

@@ -125,6 +125,12 @@ export interface ReviewSummary {
   grounding: string;
   injection: boolean;
   severity_mismatch: boolean;
+  /** How far the reviewer can be trusted, as the triage engine recorded it. */
+  calibration?: string;          // "passed" | "failed" | "not run" | ""
+  citations?: string;            // "verified" | "rejected" | ""
+  citation_detail?: string;
+  second_review?: string;        // "agrees" | "disagrees" | ""
+  fabricated?: boolean;
   warnings: string[];
   cautions: string[];
   level: string;
@@ -137,6 +143,12 @@ export interface VerdictResolution {
   rationale: string;
   signals: Record<string, unknown>;
   auto_set: boolean;
+  /** What decided it: proven | disproven | not_applicable | unsupported |
+   *  reviewer | reviewers | history | held. */
+  basis?: string;
+  basis_label?: string;
+  /** For a held finding: what would settle it. */
+  needs?: string;
 }
 
 export interface FindingEvent {

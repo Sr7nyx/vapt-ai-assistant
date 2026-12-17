@@ -32,7 +32,9 @@ inline in the test file. The suite runs in about a second. **425 tests.**
 | `test_review_slice.py` | Reviewer evidence slicing and the excerpt disclosure | The reviewer sees only the input slice bearing on a finding; the slice must keep that finding's own evidence, and the reviewer must be told when it is an excerpt so trimmed context is not read as missing evidence. |
 | `test_evidence_model.py` | Parsing raw text into HTTP exchanges, and binding a finding to the one it is about | Searching a whole submission is only sound when it holds one exchange. With several it produced false confirmations and false refutations from the component the verdict engine trusts above the reviewer. |
 | `test_verifiers_extended.py` | The six classes the structured evidence model unlocked: open redirect, JWT algorithm, cacheable authenticated response, error disclosure, session fixation, rate limiting | Each needs the request or a pair of exchanges, so none was practical before evidence was parsed. Every one is tested against a true positive AND a case it must refute, because a verifier that can only agree is decoration. |
-| `test_verdict_engine.py` | Deterministic status + confidence, and the asymmetric guardrails | Confidence must be earned from signals agreeing, never manufactured. A well-evidenced finding must never be auto-dismissed, and an ungrounded one never auto-confirmed. |
+| `test_verifiers_classes.py` | The classes scanners raise most: header applicability, cookie session-ness, version banners (including the scanner's captured string), private addresses, comments, timestamps, SQL injection by error, boolean and measured delay, redirects to another host, TRACE, CSRF forms, CSP directives, library versions, credentials in URLs, binding by quote | NOT APPLICABLE is the answer that matters: the scanner was right that CSP is absent and wrong that it matters on a JSON body. Also pins that class detection reads the title, not the description, after a CSP-wildcard finding was refuted as a missing-header claim because its boilerplate said "no header". |
+| `test_triage_pipeline.py` | The triage engine's gates: code settles first, known-answer checks before any model decision, checked citations, a second review before a model decides alone, the model's record, injection, merged findings trimmed to the hosts they stand on | Each gate is the defence against one way a review model fails: agreeing with everything, doubting everything, citing lines that do not exist, or being right by luck for one run. |
+| `test_verdict_engine.py` | The decision order and its guarantees: a checked fact outranks an opinion, an opinion alone decides nothing, a dismissal needs two reviews, history never dismisses above Low | Dismissing a real vulnerability is the error a security tool must not make, so it costs more proof than confirming. |
 | `test_audit.py` | Field diffing, value clipping, and that a failing audit write cannot break the operation it records | Findings are mutable and the engine writes to them automatically; a trail that misses changes, or that takes the edit down with it when it fails, is worse than none. |
 | `test_audit_actor.py` | Actor formatting, annotation stripping, and capture of the engine's rationale | Display-only annotations must never reach the database, and the engine's reasoning has to survive the commit or there is no answer to "why is this Confirmed?". |
 | `test_input_guard.py` | A labelled corpus of things that must pass and must be refused, including the same rude string accepted inside a payload and refused on its own | The filter keys on structure, not tone. A version that rejected hostile strings would refuse real proof-of-concept evidence, and a version that accepted anything would spend two model calls proving that "hello" is not a vulnerability. |
@@ -65,6 +67,13 @@ Bugs found while writing these tests, now pinned so they cannot return quietly:
   reported a false 401. It now resolves the tested lane's own key.
 
 ## The evaluation harness
+
+The primary evaluation is the full-pipeline benchmark in `eval/bench/` (see its
+README): the engine on labelled evidence with simulated review models, gating CI on
+zero false confirmations, dismissed real findings and decided ambiguous cases. The
+section below describes the older decision-layer set, now kept as the invariant that
+bare opinions decide nothing.
+
 
 The verdict engine also has a labelled evaluation in `eval/` (repo root), run
 separately:

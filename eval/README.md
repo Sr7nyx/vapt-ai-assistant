@@ -1,5 +1,15 @@
 # Evaluation
 
+**The primary measurement is now [`bench/`](bench/):** the whole triage pipeline
+on labelled evidence, with the review lane played by simulated models of differing
+quality. `python run_eval.py` runs it and fails if any model makes the engine
+confirm a false positive, dismiss a real finding or decide an ambiguous case.
+
+What follows describes the earlier, decision-layer-only harness, which is kept as
+an invariant: under the current policy a reviewer's opinion with no calibration,
+no checked citations and no second review decides nothing, so every case in
+`dataset.json` must come out held.
+
 A labelled set and harness for the deterministic verdict engine. It quantifies
 the project's central claim: that combining reviewer signals under a transparent
 rule reduces false positives without dismissing real findings.

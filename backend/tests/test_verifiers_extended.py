@@ -103,8 +103,9 @@ class TestErrorDisclosure:
     def test_unrelated_information_disclosure_is_not_claimed(self):
         # localStorage contents, comments, versions: not error output.
         ev = "GET /x HTTP/1.1\n\nHTTP/1.1 200 OK\nContent-Type: text/html\n\n<p>ok</p>"
-        for title in ("Information Disclosure - Suspicious Comments",
-                      "Information Disclosure - Information in Browser localStorage"):
+        # Comments have their own verifier now (test_verifiers_classes.py); a
+        # storage finding is still nobody's.
+        for title in ("Information Disclosure - Information in Browser localStorage",):
             r = v.verify_finding({"title": title, "affected_url": "/x", "evidence": ev})
             assert r is None, title
 
@@ -114,8 +115,15 @@ class TestErrorDisclosure:
         r = v.verify_finding({"title": "Information Disclosure - Debug Error Messages", "affected_url": "/x", "evidence": ev})
         assert r["status"] == v.INSUFFICIENT
 
-    def test_a_500_without_a_trace_discloses_nothing(self):
+    def test_a_500_with_a_generic_body_discloses_nothing(self):
+        """The status is not the disclosure; the body is. A complete body with a
+        generic message has nothing in it to disclose."""
         ev = "GET /x HTTP/1.1\n\nHTTP/1.1 500 Internal Server Error\n\nSomething went wrong"
+        r = v.verify_finding({"title": "Verbose error message disclosure", "affected_url": "/x", "evidence": ev})
+        assert r["status"] == v.REFUTED
+
+    def test_diagnostic_looking_text_is_held_not_refuted(self):
+        ev = "GET /x HTTP/1.1\n\nHTTP/1.1 500 Internal Server Error\n\nfailed at line 42 in handler.py"
         r = v.verify_finding({"title": "Verbose error message disclosure", "affected_url": "/x", "evidence": ev})
         assert r["status"] == v.INSUFFICIENT
 
@@ -150,8 +158,17 @@ class TestRateLimiting:
         )
 
     def test_confirms_when_every_repeated_attempt_is_accepted(self):
-        ev = self.attempts([200] * 5)
+        ev = self.attempts([200] * 12)
         assert v.verify_finding({"title": "No rate limiting on login", "evidence": ev})["status"] == v.CONFIRMED
+
+    def test_refused_passwords_are_processed_attempts_not_throttling(self):
+        ev = self.attempts([401] * 12)
+        assert v.verify_finding({"title": "No rate limiting on login", "evidence": ev})["status"] == v.CONFIRMED
+
+    def test_a_handful_of_attempts_is_not_enough(self):
+        """Most limits sit above five; five accepted attempts show nothing."""
+        ev = self.attempts([200] * 5)
+        assert v.verify_finding({"title": "No rate limiting on login", "evidence": ev})["status"] == v.INSUFFICIENT
 
     def test_refutes_when_the_endpoint_starts_returning_429(self):
         ev = self.attempts([200, 200, 429, 429, 429])
@@ -164,7 +181,7 @@ class TestRateLimiting:
 
 
 class TestScope:
-    @pytest.mark.parametrize("title", ["SQL injection", "Server-side request forgery", "XXE injection"])
+    @pytest.mark.parametrize("title", ["Insecure deserialization", "Server-side request forgery", "XXE injection"])
     def test_still_uncovered_classes_return_nothing(self, title):
         ev = "GET /x HTTP/1.1\n\nHTTP/1.1 200 OK\n\nbody"
         assert v.verify_finding({"title": title, "evidence": ev}) is None

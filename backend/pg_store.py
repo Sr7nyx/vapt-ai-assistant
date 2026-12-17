@@ -160,6 +160,19 @@ SCHEMA_STATEMENTS = [
     )
     """,
     "CREATE INDEX IF NOT EXISTS idx_jobs_user ON jobs(user_id, created_at DESC)",
+    # Each review model's record on known-answer checks, per account. A model is
+    # trusted to decide on its own only while this record stays high; one lucky
+    # run cannot earn it.
+    """
+    CREATE TABLE IF NOT EXISTS model_calibration (
+        user_id    TEXT NOT NULL,
+        model      TEXT NOT NULL,
+        passed     INTEGER DEFAULT 0,
+        total      INTEGER DEFAULT 0,
+        updated_at TIMESTAMPTZ DEFAULT now(),
+        PRIMARY KEY (user_id, model)
+    )
+    """,
 
     # --- Row level security ------------------------------------------------
     # Supabase publishes every table in the public schema through PostgREST,
@@ -183,6 +196,9 @@ SCHEMA_STATEMENTS = [
     "ALTER TABLE llm_usage      ENABLE ROW LEVEL SECURITY",
     "ALTER TABLE demo_runs      ENABLE ROW LEVEL SECURITY",
     "ALTER TABLE finding_events ENABLE ROW LEVEL SECURITY",
+    # jobs holds run results, which carry evidence; it was missing from this list.
+    "ALTER TABLE jobs           ENABLE ROW LEVEL SECURITY",
+    "ALTER TABLE model_calibration ENABLE ROW LEVEL SECURITY",
 
     # Belt and braces: PostgREST's roles have no business holding grants on these
     # tables at all. Revoking is explicit where RLS is a default-deny.
@@ -192,6 +208,8 @@ SCHEMA_STATEMENTS = [
     "REVOKE ALL ON llm_usage      FROM anon, authenticated",
     "REVOKE ALL ON demo_runs      FROM anon, authenticated",
     "REVOKE ALL ON finding_events FROM anon, authenticated",
+    "REVOKE ALL ON jobs           FROM anon, authenticated",
+    "REVOKE ALL ON model_calibration FROM anon, authenticated",
 ]
 
 
@@ -960,4 +978,29 @@ def get_correction_events(user_id, limit=4000):
         LIMIT %s
         """,
         (user_id, int(limit)),
+    )
+
+
+# --- Review-model calibration record -----------------------------------------
+
+def get_calibration(user_id, model):
+    """(passed, total) known-answer checks for this account's review model."""
+    row = _one("SELECT passed, total FROM model_calibration WHERE user_id = %s AND model = %s",
+               (user_id, str(model or "")[:200]))
+    return (int(row["passed"] or 0), int(row["total"] or 0)) if row else (0, 0)
+
+
+def add_calibration(user_id, model, passed, total):
+    if not total:
+        return
+    _exec(
+        """
+        INSERT INTO model_calibration (user_id, model, passed, total, updated_at)
+        VALUES (%s, %s, %s, %s, now())
+        ON CONFLICT (user_id, model) DO UPDATE
+           SET passed = model_calibration.passed + EXCLUDED.passed,
+               total = model_calibration.total + EXCLUDED.total,
+               updated_at = now()
+        """,
+        (user_id, str(model or "")[:200], int(passed), int(total)),
     )

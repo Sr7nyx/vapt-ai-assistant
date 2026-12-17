@@ -45,6 +45,7 @@ export type LoggedItem = {
 const VERIFY_LABEL: Record<string, { text: string; tone: string }> = {
   CONFIRMED: { text: "confirmed", tone: "text-accent" },
   REFUTED: { text: "refuted", tone: "text-danger" },
+  "NOT APPLICABLE": { text: "not applicable", tone: "text-warn" },
 };
 
 export function fmtMs(ms?: number) {
@@ -54,6 +55,7 @@ export function fmtMs(ms?: number) {
 
 export function verdictTone(v?: string) {
   if (!v) return "text-muted";
+  if (/^argued|undecided/i.test(v)) return "text-muted";
   if (/false positive/i.test(v)) return "text-danger";
   if (/confirm|valid/i.test(v)) return "text-accent";
   return "text-warn";

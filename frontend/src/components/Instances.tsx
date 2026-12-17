@@ -37,7 +37,7 @@ export function InstanceList({ f }: { f: F }) {
   const checks = ((f._verification as { instances?: InstanceCheck[] } | undefined)?.instances) || [];
   const statusFor = (url: string) => checks.find((c) => c.where === url)?.status;
   const tone = (s?: string) =>
-    s === "CONFIRMED" ? "text-accent" : s === "REFUTED" ? "text-danger" : "text-muted";
+    s === "CONFIRMED" ? "text-accent" : s === "REFUTED" ? "text-danger" : s === "NOT APPLICABLE" ? "text-warn" : "text-muted";
 
   return (
     <div>

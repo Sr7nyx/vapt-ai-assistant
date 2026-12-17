@@ -32,6 +32,14 @@ FINDINGS = [
      "cvss": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N"},
 ]
 
+# Classes no code check settles, so they reach the reviewer.
+JUDGEMENT = [
+    {"title": "Mass assignment of the role field", "severity": "High", "cwe": "CWE-915",
+     "affected_url": "/profile", "evidence": "<html>profile</html>", "parameter": "role"},
+    {"title": "Coupon reuse in checkout", "severity": "Medium", "cwe": "CWE-837",
+     "affected_url": "/profile", "evidence": "<html>profile</html>", "parameter": "coupon"},
+]
+
 REVIEW = {"verdict": "Likely Valid", "confidence": "Medium", "false_positive_risk": "Low",
           "severity_opinion": "Low", "exploitability": "Theoretical", "reasoning": "ok",
           "additional_evidence_needed": ""}
@@ -47,6 +55,17 @@ def _response(body):
 
 @pytest.fixture
 def stub(monkeypatch):
+    return _stub(monkeypatch, FINDINGS)
+
+
+@pytest.fixture
+def judgement(monkeypatch):
+    # Known-answer checks are their own calls; off here so the count is reviews.
+    monkeypatch.setenv("VAPT_CALIBRATION_CHECKS", "0")
+    return _stub(monkeypatch, JUDGEMENT)
+
+
+def _stub(monkeypatch, extracted):
     calls = {"extract": [], "review": 0, "review_threads": set(), "review_lanes": [], "max_parallel": 0}
     lock = threading.Lock()
     live = {"n": 0}
@@ -56,7 +75,7 @@ def stub(monkeypatch):
         if "Return a JSON ARRAY" in text:
             with lock:
                 calls["extract"].append(text)
-            return _response(FINDINGS)
+            return _response(extracted)
         with lock:
             calls["review"] += 1
             calls["review_threads"].add(threading.get_ident())
@@ -87,8 +106,19 @@ def test_events_tell_the_run_in_order(stub):
     kinds = [e["kind"] for e in events]
     assert kinds[0] == "stage" and events[0]["stage"] == "sweep"
     assert kinds.index("sweep") < kinds.index("chunks") < kinds.index("finding") < kinds.index("verify")
+    assert kinds.index("verify") < kinds.index("plan")
     assert kinds[-1] == "coverage"
-    assert len([e for e in events if e["kind"] == "review"]) == len(findings) == 2
+
+
+def test_what_code_can_prove_never_reaches_the_model(stub):
+    """A session cookie without HttpOnly and a versioned Server header are facts
+    in the response: settled in code, decided, and no review call spent."""
+    findings, events, _, _ = run()
+    assert stub["review"] == 0
+    assert not [e for e in events if e["kind"] == "review"]
+    assert all(f["status"] == "Confirmed" and f["_verdict"]["basis"] == "proven" for f in findings)
+    plan = next(e for e in events if e["kind"] == "plan")
+    assert plan["queue"] == [] and set(plan["skipped"].values()) == {"settled in code"}
 
 
 def test_findings_carry_their_evidence_lines(stub):
@@ -114,25 +144,27 @@ def test_coverage_reports_leads_no_finding_accounts_for(stub):
     assert "cookie_flags" not in uncovered and "version_disclosure" not in uncovered
     assert "missing_header" in uncovered
     assert next(e for e in events if e["kind"] == "coverage")["uncovered"] == [l["id"] for l in meta["uncovered"]]
-    assert set(meta["timings"]) >= {"sweep", "extract", "verify", "review", "total"}
+    assert set(meta["timings"]) >= {"sweep", "extract", "triage", "total"}
 
 
-def test_reviews_run_concurrently_and_keep_the_lane_override(stub, monkeypatch):
+def test_reviews_run_concurrently_and_keep_the_lane_override(judgement, monkeypatch):
     monkeypatch.setenv("VAPT_REVIEW_CONCURRENCY", "3")
     lanes = {"REVIEW": {"base_url": "https://review.example/v1", "api_key": "r", "models": ["m"]}}
     with gemini_client.lane_config(lanes):
         findings, _, _, _ = run()
-    assert stub["review"] == 2
-    assert stub["max_parallel"] == 2
+    assert judgement["review"] == 2
+    assert judgement["max_parallel"] == 2
     # Worker threads see the caller's per-request lanes, not the environment's.
-    assert all(cfg == lanes for cfg in stub["review_lanes"])
+    assert all(cfg == lanes for cfg in judgement["review_lanes"])
     assert all('verdict: "Likely Valid"' in f["additional_remarks"] for f in findings)
+    # Uncalibrated and uncited: shown, but it decides nothing.
+    assert all(f["status"] == "Need Review" for f in findings)
 
 
-def test_review_concurrency_of_one_is_serial(stub, monkeypatch):
+def test_review_concurrency_of_one_is_serial(judgement, monkeypatch):
     monkeypatch.setenv("VAPT_REVIEW_CONCURRENCY", "1")
     run()
-    assert stub["max_parallel"] == 1
+    assert judgement["max_parallel"] == 1
 
 
 def test_long_evidence_is_read_in_chunks_and_deduplicated(stub, monkeypatch):

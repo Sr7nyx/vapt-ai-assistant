@@ -1,5 +1,23 @@
 #!/usr/bin/env python3
-"""Evaluate the deterministic verdict engine against a labelled set.
+"""Evaluate the triage engine.
+
+Two measurements, the first of which is the one that gates CI:
+
+  1. The full pipeline (bench/): labelled evidence goes in, committed statuses
+     come out, with the review lane played by simulated models of different
+     quality. Every persona must make zero false confirmations and zero dismissals
+     of real findings. See bench/README.md.
+
+  2. The recorded-opinion set (dataset.json): reviewer signals as a competent
+     reviewer would write them, fed straight to the decision rule. Under the
+     current policy a model opinion with no calibration, no checked citations and
+     no second review decides nothing, so this set must come out entirely held.
+     It is kept as that invariant, and as the record of what the earlier engine
+     was measured on.
+
+The text below describes the second measurement.
+
+Evaluate the deterministic verdict engine against a labelled set.
 
 Reports, with 95% Wilson score intervals (small-sample honest):
   - Precision and recall on decided findings (Confirmed vs False Positive)
@@ -175,6 +193,20 @@ def render_md(r):
     ])
 
 
+def pipeline():
+    """The full-pipeline benchmark at its default seed: (table text, ok)."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "bench"))
+    import run_bench
+    rows, ok = [], True
+    for p in run_bench.personas.PERSONAS:
+        m, _ = run_bench.score(run_bench.run(p)[0])
+        ok &= m["false_confirm"] == 0 and m["danger"] == 0 and m["overreach"] == 0
+        rows.append(f"  {p:<11} settled {m['auto_settled']:>3}/{m['tp'] + m['fp']:<3} ({m['auto_rate'] * 100:3.0f}%)  "
+                    f"held {m['manual']:>3}   false-confirmed {m['false_confirm']}  dismissed-real {m['danger']}  "
+                    f"overreach {m['overreach']}")
+    return "Full pipeline (bench/), by review model:\n" + "\n".join(rows), ok
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dataset", default=os.path.join(os.path.dirname(__file__), "dataset.json"))
@@ -182,19 +214,24 @@ def main():
     ap.add_argument("--md", metavar="PATH")
     args = ap.parse_args()
 
+    table, pipeline_ok = pipeline()
+    print(table + "\n")
+
     data = json.load(open(args.dataset))
     r = evaluate(data["cases"])
 
     if args.json:
         print(json.dumps(r, indent=2))
     else:
+        print("Recorded opinions alone (dataset.json) must decide nothing:")
         print(render_text(r))
     if args.md:
         open(args.md, "w").write(render_md(r))
         print(f"\nWrote {args.md}")
-    # Non-zero exit if the engine ever dismissed a real finding: that is the error
-    # a security tool must not make, and CI should notice.
-    return 1 if r["confusion"]["fn"] > 0 else 0
+    # Non-zero exit if any model made the engine confirm a false positive, dismiss
+    # a real finding or decide an ambiguous one, or if bare opinions decided
+    # anything: those are the errors CI must notice.
+    return 0 if pipeline_ok and r["decided"] == 0 else 1
 
 
 if __name__ == "__main__":

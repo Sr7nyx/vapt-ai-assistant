@@ -41,6 +41,9 @@ _STATUS_LINE = re.compile(r"^[ \t]*HTTP/(\d(?:\.\d)?)[ \t]+(\d{3})", re.I | re.M
 _HEADER_LINE = re.compile(r"^[ \t]*([A-Za-z][A-Za-z0-9!#$%&'*+.^_`|~-]{0,60})[ \t]*:[ \t]*(.*)$")
 
 
+_SEPARATOR_TAIL = re.compile(r"(?:\s*\n--- [^\n]{1,40} ---[ \t]*)+\s*$")
+
+
 def _parse_headers(block):
     """Header lines until the first blank line. Repeated names are kept as a list,
     because Set-Cookie legitimately repeats and collapsing it loses cookies."""
@@ -141,7 +144,10 @@ def _build(req_part, resp_part, index, whole, start, end):
             response = {
                 "status": int(m.group(2)),
                 "headers": headers,
-                "body": after[consumed:],
+                # The importers separate exchanges with "--- Request ---" style
+                # markers; one trailing a body is layout, not content, and left in
+                # it makes two identical responses compare as different.
+                "body": _SEPARATOR_TAIL.sub("", after[consumed:]),
             }
 
     raw = whole[start:end]
@@ -224,6 +230,26 @@ def score_exchange(finding, exchange):
     return score
 
 
+def bind_by_quote(finding, exchanges, text):
+    """The one exchange that contains the finding's quoted evidence, or None.
+
+    Used when the finding's own fields (URL, parameter, method) do not pick an
+    exchange. A quote found verbatim inside exactly one exchange is the finding
+    pointing at it; found in several, or none, it points at nothing.
+    """
+    quote = [ln.strip() for ln in str((finding or {}).get("evidence") or "").splitlines() if len(ln.strip()) >= 10]
+    if not quote or not text:
+        return None
+    hits = set()
+    for line in quote[:4]:
+        for e in exchanges:
+            if line in (e.get("raw") or ""):
+                hits.add(e["id"])
+    if len(hits) == 1:
+        return next(e for e in exchanges if e["id"] in hits)
+    return None
+
+
 def bind(finding, exchanges):
     """The exchange a finding is about.
 
@@ -247,6 +273,14 @@ def bind(finding, exchanges):
             "which one it refers to, so no check was run against a possibly unrelated response."
         )
 
+    tied = [e for s, e in scored if s == best]
+    if len(tied) > 1:
+        # A request echoed inside a response body (TRACE, a debug page) parses as
+        # a request of its own with nothing after it. Among equals, the one that
+        # was actually answered is the exchange.
+        answered = [e for e in tied if e.get("response")]
+        if len(answered) == 1:
+            return answered[0], ""
     runners_up = [s for s, _ in scored[1:] if s == best]
     if runners_up:
         return None, (

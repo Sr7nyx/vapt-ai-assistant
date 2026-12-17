@@ -47,6 +47,21 @@ export type RunState = {
   elapsed: number;
 };
 
+/** A reviewer's verdict is an opinion, not the outcome: while a run is live it
+ *  is shown as what the reviewer argued, and replaced by the engine's decision
+ *  when that arrives. */
+export function arguedLabel(v: string): string {
+  if (/false positive/i.test(v)) return "argued false";
+  if (/confirm|valid/i.test(v)) return "argued real";
+  return v ? "undecided" : "";
+}
+
+export function decidedLabel(status: string): string {
+  if (status === "Confirmed") return "Confirmed";
+  if (status === "False Positive") return "False positive";
+  return status ? "Held" : "";
+}
+
 export function runState(job: Job | null): RunState {
   const s: RunState = {
     stages: { sweep: "pending", extract: "pending", verify: "pending", review: "pending", coverage: "pending" },
@@ -126,8 +141,13 @@ export function runState(job: Job | null): RunState {
         const f = byIndex.get(Number(e.index));
         if (f) {
           f.reviewing = false;
-          f.verdict = String(e.verdict || "");
+          f.verdict = arguedLabel(String(e.verdict || ""));
         }
+        break;
+      }
+      case "decided": {
+        const f = byIndex.get(Number(e.index));
+        if (f) f.verdict = decidedLabel(String(e.status || ""));
         break;
       }
       case "coverage":
@@ -250,7 +270,11 @@ export function triageState(job: Job | null): TriageState {
         break;
       case "review":
         item(i).reviewing = false;
-        item(i).verdict = String(e.verdict || "");
+        item(i).verdict = arguedLabel(String(e.verdict || ""));
+        break;
+      case "decided":
+        item(i).verdict = decidedLabel(String(e.status || ""));
+        if (item(i).skipped === "settled in code") item(i).skipped = undefined;
         break;
     }
   }
