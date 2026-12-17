@@ -191,3 +191,74 @@ export function leadToFinding(lead: Lead, defaults: Record<string, string>): Rec
       "- Added from a sensor lead: observed in the evidence by a deterministic check, not drafted or reviewed by a model. Review before reporting.",
   };
 }
+
+// --- Import triage ------------------------------------------------------------------
+
+export type TriageItem = { queued?: boolean; skipped?: string; verify?: string; reviewing?: boolean; verdict?: string };
+
+export type TriageState = {
+  stages: { verify: StageState; review: StageState };
+  ms: { verify?: number; review?: number };
+  active: "verify" | "review" | null;
+  queue: number[] | null;
+  skippedCount: number;
+  items: Record<number, TriageItem>;
+  elapsed: number;
+};
+
+/** An import triage run, from its events (gemini_client.triage_findings).
+ *  Indexes refer to the candidate list as it was sent. */
+export function triageState(job: Job | null): TriageState {
+  const s: TriageState = {
+    stages: { verify: "pending", review: "pending" },
+    ms: {},
+    active: null,
+    queue: null,
+    skippedCount: 0,
+    items: {},
+    elapsed: 0,
+  };
+  if (!job) return s;
+  const item = (i: number) => (s.items[i] = s.items[i] || {});
+  for (const e of (job.events || []) as JobEvent[]) {
+    s.elapsed = Math.max(s.elapsed, Number(e.ms) || 0);
+    const i = Number(e.index);
+    switch (e.kind) {
+      case "stage":
+        if (e.stage === "verify" || e.stage === "review") {
+          s.stages[e.stage] = "active";
+          s.active = e.stage;
+        }
+        break;
+      case "stage_done":
+        if (e.stage === "verify" || e.stage === "review") {
+          s.stages[e.stage] = e.error ? "failed" : "done";
+          s.ms[e.stage] = Number(e.took) || 0;
+        }
+        break;
+      case "plan":
+        s.queue = (e.queue as number[]) || [];
+        s.queue.forEach((q) => (item(q).queued = true));
+        for (const [k, why] of Object.entries((e.skipped as Record<string, string>) || {})) item(Number(k)).skipped = why;
+        s.skippedCount = Object.keys((e.skipped as Record<string, string>) || {}).length;
+        break;
+      case "verify":
+        item(i).verify = String(e.status || "");
+        break;
+      case "review_start":
+        item(i).reviewing = true;
+        break;
+      case "review":
+        item(i).reviewing = false;
+        item(i).verdict = String(e.verdict || "");
+        break;
+    }
+  }
+  if (job.done) {
+    s.active = null;
+    if (s.stages.verify === "active") s.stages.verify = job.error ? "failed" : "done";
+    if (s.stages.review === "active") s.stages.review = job.error ? "failed" : "done";
+    if (s.stages.review === "pending" && s.queue && !job.error) s.stages.review = "skipped";
+  }
+  return s;
+}

@@ -22,7 +22,7 @@ import FindingEditor from "@/components/FindingEditor";
 import { sevClass } from "@/components/Severity";
 import ReviewPanel, { VerdictBadge, VerdictChip, ReviewFlag, VerifiedChip } from "@/components/ReviewPanel";
 import EvidenceBench, { Exhibit, Mark } from "@/components/analyzer/EvidenceBench";
-import Pipeline from "@/components/analyzer/Pipeline";
+import Pipeline, { analyzeLogged, analyzeRows } from "@/components/analyzer/Pipeline";
 
 /**
  * The analyzer: an evidence bench.
@@ -554,8 +554,10 @@ export default function AnalyzerPage() {
           ) : (
             <>
               <Pipeline
-                run={run}
-                lanes={lanes}
+                rows={analyzeRows(run, lanes)}
+                active={run.active}
+                elapsed={run.elapsed}
+                logged={analyzeLogged(run)}
                 log={job?.log || []}
                 done={!running}
                 failed={failed}

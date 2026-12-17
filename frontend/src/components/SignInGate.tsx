@@ -1,25 +1,33 @@
 "use client";
-import { useEffect, useState } from "react";
-import { motionReduced } from "@/lib/motion";
+import { useState } from "react";
 import { signIn } from "next-auth/react";
 import LatentField from "./LatentField";
-import ReactiveOrb, { OrbFocus } from "./ReactiveOrb";
+import Specimen, { Act, SpecimenFocus } from "./Specimen";
 import { GithubButton, SourceFooter } from "./SourceLinks";
 import { markSignInStarted } from "@/lib/handoff";
 
 /**
  * Sign-in.
  *
- * The orb is the argument, not the ornament: the outer belts carry the
- * vulnerability classes being analysed, the inner belt carries the four stages
- * that analyse them. Hovering a capability below lights the matching stage, so
- * the copy and the visual are the same statement rather than two decorations.
+ * One signature: the specimen -- a synthetic exchange examined live, in the
+ * app's own vocabulary (Specimen.tsx). The latent ridge field behind it is the
+ * room, not a second visual. The pipeline line under the headline follows the
+ * specimen's act as it runs, and hovering or focusing a capability below holds
+ * the specimen on that act, so the copy and the visual are one statement.
  */
 
 const PIPELINE = ["INGEST", "PARSE", "VERIFY", "CHALLENGE", "VERDICT", "REPORT"];
 
 /** Which pipeline steps a hovered capability covers. REPORT covers two, because
  *  the verdict is what the report is built from. */
+const ACT_STEPS: Record<Act, string[]> = {
+  sweep: ["INGEST"],
+  extract: ["PARSE"],
+  verify: ["VERIFY"],
+  challenge: ["CHALLENGE"],
+  report: ["VERDICT", "REPORT"],
+};
+
 const FOCUS_STEPS: Record<string, string[]> = {
   verify: ["PARSE", "VERIFY"],
   challenge: ["CHALLENGE"],
@@ -27,7 +35,7 @@ const FOCUS_STEPS: Record<string, string[]> = {
 };
 
 /** Short enough to read in the time a visitor actually gives a landing page. */
-const CAPABILITIES: { key: Exclude<OrbFocus, null>; label: string; title: string; body: string }[] = [
+const CAPABILITIES: { key: Exclude<SpecimenFocus, null>; label: string; title: string; body: string }[] = [
   {
     key: "verify",
     label: "Verify",
@@ -51,47 +59,9 @@ const CAPABILITIES: { key: Exclude<OrbFocus, null>; label: string; title: string
   },
 ];
 
-/** Reports the assembly, then becomes the instruction. Timed to match the orb's
- *  own boot rather than driven by it: a prop threaded through for a caption would
- *  re-render the orb's parent on every frame. */
-function BootCaption() {
-  const STAGES = ["PARTICLES", "SPHERE", "RINGS", "LABELS", "READY"];
-  const [stage, setStage] = useState(0);
-  const [done, setDone] = useState(false);
-
-  useEffect(() => {
-    if (motionReduced()) {
-      setDone(true);
-      return;
-    }
-    const marks = [0, 780, 1300, 1870, 2450];
-    const timers = marks.map((ms, i) => window.setTimeout(() => setStage(i), ms));
-    const finish = window.setTimeout(() => setDone(true), 3300);
-    return () => {
-      timers.forEach(clearTimeout);
-      clearTimeout(finish);
-    };
-  }, []);
-
-  return (
-    <p className="text-center text-[10px] tracking-[0.25em] mt-2 h-4">
-      {done ? (
-        <span className="text-muted/60">CLICK TO PROBE</span>
-      ) : (
-        <span className="text-accent/70">
-          {STAGES[stage]}
-          <span className="text-muted/40">
-            {" "}
-            {"·".repeat(stage + 1)}
-          </span>
-        </span>
-      )}
-    </p>
-  );
-}
-
 export default function SignInGate() {
-  const [focus, setFocus] = useState<OrbFocus>(null);
+  const [focus, setFocus] = useState<SpecimenFocus>(null);
+  const [act, setAct] = useState<Act | null>(null);
 
   return (
     <div className="relative min-h-screen w-full overflow-hidden">
@@ -146,6 +116,8 @@ export default function SignInGate() {
                           ? "text-highlight"
                           : focus
                           ? "text-muted/40"
+                          : act && ACT_STEPS[act].includes(step)
+                          ? "text-text"
                           : "text-muted"
                       }`}
                     >
@@ -199,26 +171,30 @@ export default function SignInGate() {
               <SourceFooter className="sm:hidden mt-4" />
             </div>
 
-            <div className="float-in w-full lg:w-[420px]" style={{ animationDelay: "110ms" }}>
-              <ReactiveOrb focus={focus} />
-              {/* The caption doubles as the boot readout: the orb reports what it is
-                  assembling, then settles into the instruction. */}
-              <BootCaption />
+            <div className="float-in w-full lg:w-[440px]" style={{ animationDelay: "110ms" }}>
+              <Specimen focus={focus} onAct={setAct} />
+              <p className="mt-3 text-[12px] text-muted">
+                A synthetic exchange, examined the way yours will be.
+                <span className="hidden md:inline"> Point at a step below to hold it there.</span>
+              </p>
             </div>
           </div>
         </div>
 
-        {/* Hovering a capability lights the matching stage on the inner belt, so
-            the words below and the visual above are one statement. */}
+        {/* Hovering or focusing a capability holds the specimen on that act, so the
+            words below and the visual above are one statement. */}
         <div className="shrink-0 border-t border-border/50 py-7">
           <div className="w-full max-w-6xl mx-auto grid md:grid-cols-3 gap-x-12 gap-y-7">
             {CAPABILITIES.map((c, i) => (
               <div
                 key={c.key}
-                className="float-in cursor-default"
+                className="float-in cursor-default rounded focus-visible:outline-offset-4"
                 style={{ animationDelay: `${300 + i * 70}ms` }}
+                tabIndex={0}
                 onMouseEnter={() => setFocus(c.key)}
                 onMouseLeave={() => setFocus(null)}
+                onFocus={() => setFocus(c.key)}
+                onBlur={() => setFocus(null)}
               >
                 {/* The stage name leads the heading itself rather than sitting above
                     it as a kicker: one line, read in one pass. */}

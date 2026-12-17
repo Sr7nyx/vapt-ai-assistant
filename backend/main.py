@@ -799,6 +799,28 @@ def finding_retest_guide(finding_id: int, ai: bool = False,
 
 
 # --- Analyze (background job) ------------------------------------------------
+def _event_sink(job):
+    """An event_cb that appends numbered, timestamped events to the job.
+
+    Called from several worker threads at once (parallel extraction and review),
+    so appends are serialised. Bounded, so a long run cannot grow it without
+    limit."""
+    started = time.monotonic()
+    lock = threading.Lock()
+
+    def ev(event):
+        with lock:
+            events = job["events"]
+            event = dict(event)
+            event["seq"] = len(events)
+            event["ms"] = int((time.monotonic() - started) * 1000)
+            events.append(event)
+            if len(events) > 800:
+                del events[:-800]
+
+    return ev
+
+
 def _run_analyze(jid: str, user_id: str, api_key: str, analysis_type: str, raw_input: str, lanes: dict):
     job = _job(jid)
     try:
@@ -817,21 +839,7 @@ def _run_analyze(jid: str, user_id: str, api_key: str, analysis_type: str, raw_i
                 # more than the analysis it is recording.
                 store.save_job(job)
 
-        started = time.monotonic()
-        events_lock = threading.Lock()
-
-        def ev(event):
-            # Called from several worker threads at once (parallel extraction and
-            # review), so appends are serialised and each event is numbered.
-            with events_lock:
-                events = job["events"]
-                event = dict(event)
-                event["seq"] = len(events)
-                event["ms"] = int((time.monotonic() - started) * 1000)
-                events.append(event)
-                if len(events) > 800:
-                    del events[:-800]
-
+        ev = _event_sink(job)
         meta: dict = {}
         # Lane overrides are thread-local, so this job's provider/model choice
         # cannot bleed into any other user's concurrent job.
@@ -1091,7 +1099,8 @@ def _run_triage(jid: str, user_id: str, api_key: str, candidates: List[dict], la
             except Exception:
                 history = None
             result = gemini_client.triage_findings(
-                api_key, candidates, usage_sink=usage_records, progress_cb=cb, history=history
+                api_key, candidates, usage_sink=usage_records, progress_cb=cb, history=history,
+                event_cb=_event_sink(job),
             )
         try:
             store.record_usage_batch(user_id, usage_records)

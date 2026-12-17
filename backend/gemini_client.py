@@ -1093,25 +1093,30 @@ def _triage_cap():
         return 20
 
 
-def triage_findings(api_key, candidates, usage_sink=None, progress_cb=None, history=None):
+def triage_findings(api_key, candidates, usage_sink=None, progress_cb=None, history=None, event_cb=None):
     """Skeptically triage imported scanner candidates before they reach a report.
 
-    Runs the adversarial reviewer (REVIEW lane, a reasoning model) over each
-    actionable candidate, severity-prioritized and bounded by VAPT_TRIAGE_MAX_FINDINGS
-    (default 20) to keep free-tier usage in check. Each candidate is audited against
-    its OWN scanner-provided evidence -- unlike the analyzer's review pass, which
-    shares one raw input across findings -- and a verdict (Confirmed / Likely Valid /
-    Needs More Evidence / Likely False Positive) plus a false-positive-risk judgement
-    is folded into its additional_remarks, in the same format qa_utils already reads.
+    Three stages, reported as structured events for a live interface (indexes
+    refer to `candidates` as given):
 
-    Deterministic pre-filters spend no LLM calls on informational/noise candidates or
-    on candidates with no evidence to assess. Never raises: if the review lane cannot
-    be configured, every candidate is annotated and returned unchanged. Scanner output
-    is untrusted, so the reviewer's prompt-injection hardening (fenced untrusted data)
-    applies here too.
+      1. Plan    -- which candidates get a review and why the rest do not
+                    (informational noise, no evidence, previously dismissed by this
+                    operator, over the cap). Deterministic; no calls spent.
+      2. Verify  -- each candidate's claim is checked in code against its own
+                    scanner evidence (verifiers.py). Free, and a fact rather than
+                    an opinion; the verdict engine weighs it above the reviewer.
+      3. Challenge -- the REVIEW lane argues each planned candidate, most severe
+                    first, several at a time (VAPT_REVIEW_CONCURRENCY), against
+                    its OWN evidence, with this operator's precedents attached.
 
-    Mutates and returns the same list of candidate dicts.
+    The verdict (Confirmed / Likely Valid / Needs More Evidence / Likely False
+    Positive) is folded into additional_remarks in the format qa_utils reads.
+    Scanner output is untrusted: the reviewer's injection hardening applies.
+    Never raises; if the review lane cannot be configured every candidate is
+    annotated and returned. Mutates and returns the same list.
     """
+    clock = time.monotonic()
+
     def _progress(fraction, message):
         if progress_cb:
             try:
@@ -1119,18 +1124,15 @@ def triage_findings(api_key, candidates, usage_sink=None, progress_cb=None, hist
             except Exception:
                 pass
 
+    def _emit(event):
+        if event_cb:
+            try:
+                event_cb(event)
+            except Exception:
+                pass
+
     if not candidates:
         _progress(1.0, "Nothing to triage")
-        return candidates
-
-    _progress(0.03, "Configuring triage lane\u2026")
-    try:
-        base_url, key, models = _lane("REVIEW", DEFAULT_REVIEW_MODELS, api_key)
-        review_client = _client(base_url, key)
-    except Exception as exc:
-        for candidate in candidates:
-            _append_remark(candidate, f"- Triage: skipped (review lane not configured: {exc}).")
-        _progress(1.0, "Triage lane unavailable")
         return candidates
 
     def _has_material(candidate):
@@ -1149,60 +1151,132 @@ def triage_findings(api_key, candidates, usage_sink=None, progress_cb=None, hist
         prior = candidate.get("_prior") or {}
         return prior.get("state") == "previously_dismissed"
 
+    # 1. Plan.
+    t = time.monotonic()
+    _emit({"kind": "stage", "stage": "plan"})
     cap = _triage_cap()
     triageable = [
         i for i, c in enumerate(candidates)
         if not c.get("noise") and _has_material(c) and not _repeatedly_dismissed(c)
     ]
     order = sorted(triageable, key=lambda i: (_severity_rank(candidates[i].get("severity")), i))
-    to_triage = set(order[:cap])
-    total = max(1, len(to_triage))
-    done = 0
-
+    queue = order[:cap]
+    skipped = {}
     for i, candidate in enumerate(candidates):
-        if i in to_triage:
-            done += 1
-            _progress(0.05 + 0.9 * (done - 1) / total, f"Triaging {done}/{total}: {str(candidate.get('title',''))[:52]}")
-            material = str(candidate.get("evidence") or "").strip() or str(candidate.get("description") or "").strip()
-            # Triage sends scanner evidence to the reviewer, so it needs the same
-            # treatment as the analyzer path. Easy to miss: this is a third route
-            # to the provider, and a redaction that covers only two is not a
-            # feature, it is a false assurance.
-            material, tri_redaction = redaction.redact(material, candidate)
-            if tri_redaction.get("redacted"):
-                _append_remark(candidate, redaction.summarise(tri_redaction))
-            # Precedents are per-candidate: the reviewer sees how this operator
-            # ruled on similar findings before deciding this one.
-            block = ""
-            if history:
-                try:
-                    block = precedent.format_precedents(
-                        precedent.find_precedents(candidate, history)
-                    )
-                except Exception:
-                    block = ""
-            candidates[i] = _run_skeptical_review(
-                review_client, models, candidate, material,
-                usage_sink=usage_sink, precedents_block=block,
-            )
-            if block:
-                _append_remark(candidate, "- Review saw prior rulings on similar findings.")
-        elif _repeatedly_dismissed(candidate):
+        if i in queue:
+            continue
+        if _repeatedly_dismissed(candidate):
             prior = candidate.get("_prior") or {}
+            skipped[i] = "dismissed before"
             _append_remark(
                 candidate,
                 f"- Triage: skipped ({prior.get('note', 'previously dismissed')} "
                 "No review call was spent; re-triage it if this context differs).",
             )
         elif candidate.get("noise"):
+            skipped[i] = "informational"
             _append_remark(candidate, "- Triage: skipped (informational / scanner noise; not triaged).")
         elif not _has_material(candidate):
+            skipped[i] = "no evidence"
             _append_remark(candidate, "- Triage: skipped (no evidence to assess).")
         else:
+            skipped[i] = "over the cap"
             _append_remark(
                 candidate,
                 "- Triage: skipped (per-batch triage cap reached; raise VAPT_TRIAGE_MAX_FINDINGS to triage more).",
             )
+    _emit({"kind": "plan", "queue": queue, "skipped": {str(k): v for k, v in skipped.items()}})
+    _progress(0.03, f"{len(queue)} of {len(candidates)} candidate(s) to argue; {len(skipped)} set aside")
+    _emit({"kind": "stage_done", "stage": "plan", "took": int((time.monotonic() - t) * 1000)})
+
+    # 2. Verify, in code, every candidate with evidence -- not only the queued
+    # ones: a check costs nothing, and a refutation is worth having on all of them.
+    t = time.monotonic()
+    _emit({"kind": "stage", "stage": "verify"})
+    confirmed = refuted = 0
+    for i, candidate in enumerate(candidates):
+        if not _has_material(candidate) or isinstance(candidate.get("_verification"), dict):
+            continue
+        try:
+            result = verifiers.verify_finding(candidate)
+        except Exception:
+            result = None
+        if result:
+            candidate["_verification"] = result
+            confirmed += result["status"] == verifiers.CONFIRMED
+            refuted += result["status"] == verifiers.REFUTED
+        _emit({"kind": "verify", "index": i, "status": (result or {}).get("status", "")})
+    _progress(0.05, f"Checked in code: {confirmed} confirmed, {refuted} refuted")
+    _emit({"kind": "stage_done", "stage": "verify", "took": int((time.monotonic() - t) * 1000)})
+
+    if not queue:
+        _progress(1.0, "Triage complete")
+        return candidates
+
+    # 3. Challenge.
+    t = time.monotonic()
+    _emit({"kind": "stage", "stage": "review"})
+    try:
+        base_url, key, models = _lane("REVIEW", DEFAULT_REVIEW_MODELS, api_key)
+        review_client = _client(base_url, key)
+    except Exception as exc:
+        for i in queue:
+            _append_remark(candidates[i], f"- Triage: skipped (review lane not configured: {exc}).")
+        _progress(1.0, "Triage lane unavailable")
+        _emit({"kind": "stage_done", "stage": "review", "took": 0, "error": str(exc)[:200]})
+        return candidates
+
+    lanes = getattr(_lane_local, "config", None)
+    lock = threading.Lock()
+    state = {"done": 0}
+    total = len(queue)
+
+    def work(i):
+        candidate = candidates[i]
+        _emit({"kind": "review_start", "index": i})
+        material = str(candidate.get("evidence") or "").strip() or str(candidate.get("description") or "").strip()
+        # Triage sends scanner evidence to the reviewer, so it needs the same
+        # treatment as the analyzer path. Easy to miss: this is a third route
+        # to the provider, and a redaction that covers only two is not a
+        # feature, it is a false assurance.
+        material, tri_redaction = redaction.redact(material, candidate)
+        if tri_redaction.get("redacted"):
+            _append_remark(candidate, redaction.summarise(tri_redaction))
+        # Precedents are per-candidate: the reviewer sees how this operator
+        # ruled on similar findings before deciding this one.
+        block = ""
+        if history:
+            try:
+                block = precedent.format_precedents(precedent.find_precedents(candidate, history))
+            except Exception:
+                block = ""
+        with lane_config(lanes):
+            reviewed = _run_skeptical_review(
+                review_client, models, candidate, material,
+                usage_sink=usage_sink, precedents_block=block,
+            )
+        if block:
+            _append_remark(reviewed, "- Review saw prior rulings on similar findings.")
+        return reviewed
+
+    _progress(0.06, f"Arguing {total} candidate(s), {min(_review_concurrency(), total)} at a time")
+    with ThreadPoolExecutor(max_workers=min(_review_concurrency(), total)) as pool:
+        futures = {pool.submit(work, i): i for i in queue}
+        for fut in as_completed(futures):
+            i = futures[fut]
+            try:
+                candidates[i] = fut.result()
+            except Exception as exc:
+                _append_remark(candidates[i], f"- Skeptical review: unavailable ({exc}).")
+            with lock:
+                state["done"] += 1
+                done = state["done"]
+            verdict = _verdict_of(candidates[i])
+            _progress(0.06 + 0.9 * done / total,
+                      f"Argued {done}/{total}: {str(candidates[i].get('title',''))[:52]}" + (f" -> {verdict}" if verdict else ""))
+            _emit({"kind": "review", "index": i, "verdict": verdict})
+    _emit({"kind": "stage_done", "stage": "review", "took": int((time.monotonic() - t) * 1000)})
+    _emit({"kind": "done", "took": int((time.monotonic() - clock) * 1000)})
 
     _progress(1.0, "Triage complete")
     return candidates

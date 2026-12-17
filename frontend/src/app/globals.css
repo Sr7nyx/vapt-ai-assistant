@@ -219,11 +219,15 @@ html[data-motion="reduced"]::view-transition-old(workspace),
 html[data-motion="reduced"]::view-transition-new(workspace) { animation: fade 120ms linear both; clip-path: none; }
 html[data-motion="reduced"]::view-transition-old(workspace) { animation-direction: reverse; }
 html[data-motion="reduced"] .sweep-band { display: none !important; }
+html[data-motion="reduced"] .manifest-row.is-arguing::after,
+html[data-motion="reduced"] .reading-zone::after { animation: none; display: none; }
 @media (prefers-reduced-motion: reduce) {
   html[data-motion="system"]::view-transition-old(workspace),
   html[data-motion="system"]::view-transition-new(workspace) { animation: fade 120ms linear both; clip-path: none; }
   html[data-motion="system"]::view-transition-old(workspace) { animation-direction: reverse; }
   html[data-motion="system"] .sweep-band { display: none !important; }
+  html[data-motion="system"] .manifest-row.is-arguing::after,
+  html[data-motion="system"] .reading-zone::after { animation: none; display: none; }
 }
 @keyframes fade { from { opacity: 0; } }
 
@@ -522,7 +526,7 @@ html[data-motion="reduced"] .sweep-band { display: none !important; }
     background: #090b0a;
   }
   .bench-bar {
-    @apply flex items-center gap-3 px-3 h-11 border-b border-border/80;
+    @apply flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 min-h-[44px] border-b border-border/80;
     background: #0d100e;
   }
   .bench-tab {
@@ -701,6 +705,134 @@ html[data-motion="reduced"] .sweep-band { display: none !important; }
   .pipe-log summary { @apply cursor-pointer text-[12px] text-muted hover:text-text select-none; }
   .pipe-log pre {
     @apply mt-2 max-h-48 overflow-auto font-mono text-[11px] leading-relaxed text-muted/90 whitespace-pre-wrap break-words;
+  }
+
+  /* Import: the intake bench. */
+  .intake {
+    @apply w-full grid place-items-center content-center gap-2 text-center rounded-md border border-dashed border-border px-6;
+    min-height: clamp(380px, 62vh, 760px);
+    background:
+      radial-gradient(600px 300px at 50% 40%, rgba(var(--phosphor), 0.035), transparent 70%),
+      #090b0a;
+    transition: border-color 150ms var(--ease-out), background-color 150ms var(--ease-out);
+  }
+  .intake:hover:not(:disabled), .intake.is-over { border-color: rgba(var(--phosphor), 0.6); }
+  .intake.is-over { background-color: rgba(var(--phosphor), 0.04); }
+  .intake-mark {
+    @apply grid place-items-center w-14 h-14 rounded-full mb-2 text-accent;
+    border: 1px solid rgba(var(--phosphor), 0.35);
+  }
+  .manifest-row {
+    @apply relative flex items-start gap-3 px-3 py-2.5 overflow-hidden;
+    transition: background-color 150ms var(--ease-out), opacity 200ms;
+  }
+  .manifest-row:hover { background: rgba(255, 255, 255, 0.02); }
+  .manifest-row.is-selected { background: rgba(var(--phosphor), 0.04); }
+  .manifest-row.is-aside { opacity: 0.55; }
+  /* The row being argued: the light crosses it while the reviewer reads. */
+  .manifest-row.is-arguing { background: rgba(203, 188, 243, 0.04); }
+  .manifest-row.is-arguing::after {
+    content: "";
+    @apply absolute inset-y-0 pointer-events-none;
+    width: 160px;
+    left: -160px;
+    background: linear-gradient(90deg, rgba(203, 188, 243, 0), rgba(203, 188, 243, 0.1) 85%, rgba(203, 188, 243, 0.5) 99%, rgba(203, 188, 243, 0));
+    animation: argue 1.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  }
+  @keyframes argue { to { transform: translateX(calc(100vw)); } }
+  .manifest-state {
+    @apply shrink-0 flex flex-col items-end gap-0.5 text-[12px] text-right pt-0.5 max-w-[45%];
+  }
+  .verdict-stamp {
+    @apply inline-block font-semibold uppercase text-[10.5px] tracking-[0.06em] px-1.5 py-px rounded-sm;
+    border: 1.5px double currentColor;
+  }
+  .toggle {
+    @apply inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full border border-border text-[12.5px] text-muted;
+    transition: color 150ms var(--ease-out), border-color 150ms var(--ease-out);
+  }
+  .toggle:hover:not(:disabled) { @apply text-text; }
+  .toggle.is-on { @apply text-text; border-color: rgba(var(--phosphor), 0.5); }
+  .toggle:disabled { @apply opacity-40 cursor-not-allowed; }
+  .toggle-dot { @apply w-[7px] h-[7px] rounded-full border border-[#4a534c]; }
+  .toggle.is-on .toggle-dot { background: rgb(var(--phosphor)); border-color: rgb(var(--phosphor)); }
+
+  /* The sign-in specimen. See Specimen.tsx. */
+  .specimen {
+    @apply relative rounded-md border border-border overflow-hidden;
+    background: rgba(9, 11, 10, 0.92);
+    backdrop-filter: blur(6px);
+    box-shadow: 0 24px 60px -30px rgba(0, 0, 0, 0.9);
+  }
+  .specimen-head { @apply flex items-center gap-2.5 px-3 h-10 border-b border-border/80; background: #0d100e; }
+  .sp-live { @apply w-[6px] h-[6px] rounded-full; background: rgb(var(--phosphor)); box-shadow: 0 0 6px rgba(var(--phosphor), 0.8); }
+  .specimen-body { @apply relative flex overflow-hidden; }
+  .specimen-gutter {
+    @apply relative shrink-0 select-none;
+    width: 62px;
+    background: #0b0e0c;
+    border-right: 1px solid rgba(41, 48, 43, 0.8);
+  }
+  .sp-num {
+    @apply absolute left-0 text-right text-[10.5px] text-muted/45 tabular-nums;
+    width: 18px;
+    line-height: 19px;
+    font-family: "JetBrains Mono Variable", ui-monospace, monospace;
+  }
+  .sp-lead {
+    @apply absolute block w-[7px] h-[7px];
+    left: 25px;
+    background: rgb(var(--phosphor));
+    transform: rotate(45deg);
+    box-shadow: 0 0 6px rgba(var(--phosphor), 0.7);
+  }
+  .sp-tag {
+    @apply absolute inline-flex items-center justify-center rounded-sm text-[10px] font-bold tabular-nums;
+    right: 5px;
+    width: 22px;
+    height: 13px;
+    font-stretch: 78%;
+    background: #e9e6dc;
+    color: #141614;
+  }
+  .sp-line {
+    @apply absolute left-0 right-0 pl-3 pr-3 text-[11.5px] text-text/90 whitespace-pre overflow-hidden text-ellipsis;
+    line-height: 19px;
+    font-family: "JetBrains Mono Variable", ui-monospace, monospace;
+  }
+  .sp-wash {
+    @apply absolute left-0 right-0;
+    height: 19px;
+    background: rgba(var(--phosphor), 0.07);
+    box-shadow: inset 2px 0 0 rgba(var(--phosphor), 0.55);
+  }
+  .sp-beam {
+    @apply absolute left-0 right-0 top-0 pointer-events-none;
+    height: 90px;
+    background: linear-gradient(180deg, rgba(var(--phosphor), 0), rgba(var(--phosphor), 0.06) 60%, rgba(var(--phosphor), 0.18) 94%, rgba(var(--highlight), 0.85) 99.3%, rgba(var(--highlight), 0));
+    mix-blend-mode: screen;
+  }
+  .specimen-rows { @apply grid border-t border-border/80 py-1.5; }
+  .sp-row { @apply relative flex items-center gap-2.5 px-3 h-8 overflow-hidden; }
+  .sp-argue {
+    @apply absolute inset-y-0 left-0 pointer-events-none;
+    width: 40%;
+    background: linear-gradient(90deg, rgba(203, 188, 243, 0), rgba(203, 188, 243, 0.1) 85%, rgba(203, 188, 243, 0.55) 99%, rgba(203, 188, 243, 0));
+  }
+  .sp-strike {
+    @apply absolute left-0 right-0 top-1/2 h-px origin-left;
+    background: #f2565c;
+  }
+  .sp-verdict { @apply shrink-0 px-1.5 rounded-sm; border: 1.5px double currentColor; }
+  .sp-code { @apply shrink-0; }
+  .sp-stamp {
+    @apply absolute pointer-events-none text-[13px];
+    right: 18px;
+    top: 186px;
+    background: rgba(9, 11, 10, 0.88);
+  }
+  @media (max-width: 480px) {
+    .sp-code { display: none; }
   }
 
   /* Exhibit tag: a printed label, bone with black ink, condensed figures. Carries
