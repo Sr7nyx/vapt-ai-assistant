@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { useSession } from "next-auth/react";
 import { api } from "@/lib/api";
 import { swr, readCache, invalidate } from "@/lib/cache";
@@ -82,7 +82,7 @@ export default function ReportsPage() {
     });
   }, [token, projectId, cacheKey]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!token || !projectId) return;
     setLoading(!readCache<Finding[]>(cacheKey));
     return swr<Finding[]>(cacheKey, () => api.listFindings(token, projectId), (value) => {

@@ -1,8 +1,9 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import { api } from "@/lib/api";
 import { swr, readCache, invalidate } from "@/lib/cache";
+import { warmProject } from "@/lib/warm";
 import { useProject } from "@/lib/ProjectContext";
 import { Project } from "@/lib/types";
 import { useToast } from "@/components/Toast";
@@ -36,7 +37,7 @@ export default function ProjectsPage() {
     });
   }, [token]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!token) return;
     return swr<Project[]>("projects", () => api.listProjects(token), (value) => {
       setProjects(value);
@@ -119,7 +120,13 @@ export default function ProjectsPage() {
                         {p.created_at && <span>Opened {String(p.created_at).slice(0, 10)}</span>}
                       </span>
                     </span>
-                    <button className="btn-sm shrink-0" onClick={() => open(p)}>
+                    <button
+                      className="btn-sm shrink-0"
+                      onClick={() => open(p)}
+                      // Reaching for it is notice enough to have it ready.
+                      onPointerEnter={() => token && warmProject(token, p.id)}
+                      onFocus={() => token && warmProject(token, p.id)}
+                    >
                       {active ? "Case board" : "Open"}
                     </button>
                     <button className="btn-sm-danger shrink-0" onClick={() => del(p)} aria-label={`Delete ${p.name}`}>

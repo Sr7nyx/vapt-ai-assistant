@@ -18,6 +18,9 @@ Local run:
     export VAPT_AUTH_DISABLED=true               # dev only: bypass Google auth
     uvicorn main:app --reload --port 8000
 """
+import copy
+import hashlib
+import json
 import os
 import re
 import uuid
@@ -29,7 +32,8 @@ from typing import Optional, List, Dict, Any
 
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, RedirectResponse, JSONResponse
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import FileResponse, RedirectResponse, JSONResponse, Response
 from pydantic import BaseModel
 
 import requests
@@ -55,7 +59,7 @@ import retest as retest_mod
 import retest_guide
 import learning
 import precedent
-from collections import Counter
+from collections import Counter, OrderedDict
 import pg_store as store
 from auth import get_current_user, User
 
@@ -96,7 +100,13 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    # How long a browser may skip asking permission before each request. Two hours
+    # is the most Chrome honours; the default is ten minutes.
+    max_age=7200,
 )
+# Outermost, so it covers everything. Findings are mostly evidence text and shrink
+# about tenfold.
+app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=5)
 
 
 # --- Schemas -----------------------------------------------------------------
@@ -229,6 +239,15 @@ def _require_project(user: User, project_id: int) -> dict:
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
     return project
+
+
+def _project_findings(user: User, project_id: int) -> list:
+    """The project's findings, or 404. Findings prove the project is the user's, so
+    the second question is only asked when there are none."""
+    findings = store.get_findings_by_project(user.id, project_id)
+    if not findings:
+        _require_project(user, project_id)
+    return findings
 
 
 def _dupe_key(x: dict):
@@ -457,7 +476,8 @@ def overview(project_id: Optional[int] = None, user: User = Depends(get_current_
     # milliseconds for hundreds of findings; the round trips were the entire cost.
     projects = store.get_projects(user.id)
     if project_id is not None:
-        _require_project(user, project_id)
+        if not any(p["id"] == project_id for p in projects):
+            raise HTTPException(status_code=404, detail="Project not found")
         findings = store.get_findings_by_project(user.id, project_id)
     else:
         findings = store.get_findings_by_user(user.id)
@@ -612,6 +632,40 @@ def _engine_note(candidate: dict) -> str:
     return f"verdict engine ({conf} confidence): {v.get('rationale', '')}".strip()
 
 
+class _Annotations:
+    """What _annotate derived for a stored finding, kept until the finding changes.
+
+    The derivation is a pure function of the row, and a list is read far more often
+    than it is edited. Keyed by the row's whole content, so any edit, by any route,
+    is a different key and cannot be answered with the old reading.
+    """
+
+    def __init__(self, size=2000):
+        self._size = size
+        self._held = OrderedDict()
+        self._lock = threading.Lock()
+
+    @staticmethod
+    def key(finding):
+        return hashlib.blake2b(repr(sorted(finding.items())).encode("utf-8", "replace"), digest_size=16).digest()
+
+    def get(self, key):
+        with self._lock:
+            if key not in self._held:
+                return None
+            self._held.move_to_end(key)
+            return copy.deepcopy(self._held[key])
+
+    def put(self, key, derived):
+        with self._lock:
+            self._held[key] = copy.deepcopy(derived)
+            while len(self._held) > self._size:
+                self._held.popitem(last=False)
+
+
+_annotations = _Annotations()
+
+
 def _annotate(findings, set_status=False):
     """Attach risk, framework, and reviewer assessments, and the deterministic
     verdict resolution.
@@ -624,6 +678,13 @@ def _annotate(findings, set_status=False):
         transparency but must not overwrite the stored value on every fetch.
     """
     for f in findings or []:
+        key = None
+        if not set_status and f.get("id") and not any(k in f for k in _ANNOTATION_KEYS):
+            key = _annotations.key(f)
+            known = _annotations.get(key)
+            if known is not None:
+                f.update(known)
+                continue
         f["_assessment"] = risk_map.assess(f)
         review = qa_utils.review_summary(f)
         f["_review"] = review
@@ -637,14 +698,20 @@ def _annotate(findings, set_status=False):
             verdict_engine.apply_resolution(f, review, verification)
         else:
             f["_verdict"] = _stored_decision(f, verdict_engine.resolve_verdict(f, review, verification))
+        if key:
+            _annotations.put(key, {k: f[k] for k in _ANNOTATION_KEYS if k in f})
     return findings
 
 
 # --- Findings ----------------------------------------------------------------
 @app.get("/projects/{project_id}/findings")
 def list_findings(project_id: int, user: User = Depends(get_current_user)):
-    _require_project(user, project_id)
-    return _annotate(store.get_findings_by_project(user.id, project_id))
+    # Rows and annotations are already plain JSON types; FastAPI's own encoder would
+    # walk every value of every finding to discover that.
+    return Response(
+        json.dumps(_annotate(_project_findings(user, project_id)), default=str, ensure_ascii=False, separators=(",", ":")),
+        media_type="application/json",
+    )
 
 
 @app.post("/projects/{project_id}/findings")
@@ -721,8 +788,7 @@ def commit_candidates(project_id: int, body: CommitIn, user: User = Depends(get_
     finding, so a later scan that finds the same weakness on another host extends
     the existing item rather than duplicating it.
     """
-    _require_project(user, project_id)
-    existing = store.get_findings_by_project(user.id, project_id)
+    existing = _project_findings(user, project_id)
     existing_keys = {_dupe_key(e) for e in existing}
     by_group = {}
     for e in existing:
@@ -974,8 +1040,7 @@ def retest_campaign(project_id: int, round: Optional[int] = None,
     stored separately, so it cannot drift out of step with the findings it
     describes.
     """
-    _require_project(user, project_id)
-    findings = store.get_findings_by_project(user.id, project_id)
+    findings = _project_findings(user, project_id)
     state = retest_mod.campaign(findings, round)
     state["delta"] = retest_mod.delta_report(findings, round)
     state["candidates"] = [
@@ -990,8 +1055,7 @@ def retest_campaign(project_id: int, round: Optional[int] = None,
 @app.get("/projects/{project_id}/attack")
 def attack_coverage(project_id: int, user: User = Depends(get_current_user)):
     """MITRE ATT&CK coverage for this project, grouped by tactic."""
-    _require_project(user, project_id)
-    findings = _annotate(store.get_findings_by_project(user.id, project_id))
+    findings = _annotate(_project_findings(user, project_id))
     return attack_map.coverage(findings)
 
 

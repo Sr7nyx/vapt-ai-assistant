@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { useSession } from "next-auth/react";
 import { api } from "@/lib/api";
 import { swr, readCache, invalidate } from "@/lib/cache";
@@ -55,7 +55,7 @@ export default function RetestPage() {
   const [findings, setFindings] = useState<Finding[]>(() => (projectId ? readCache<Finding[]>(`findings:${projectId}`) ?? [] : []));
 
   // Exhibit numbers come from the case's findings, the same rule as everywhere.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!token || !projectId) return;
     const k = `findings:${projectId}`;
     return swr<Finding[]>(k, () => api.listFindings(token, projectId), setFindings);
@@ -80,7 +80,7 @@ export default function RetestPage() {
     });
   }, [token, projectId, round, cacheKey]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!token || !projectId) {
       setData(null);
       setLoading(false);

@@ -35,12 +35,41 @@ export function clearCache(): void {
   inflight.clear();
 }
 
+/** Fetch `key` into the store, joining a request already in flight for it. */
+function request<T>(key: string, fetcher: () => Promise<T>): Promise<T> {
+  const running = inflight.get(key) as Promise<T> | undefined;
+  if (running) return running;
+  // Dropped from `inflight` by invalidate() means the data changed after this was
+  // asked for. The answer may predate the change, so it is not kept as current.
+  const current = () => inflight.get(key) === started;
+  const started: Promise<T> = fetcher()
+    .then((value) => {
+      if (current()) store.set(key, { value, at: Date.now() });
+      return value;
+    })
+    .finally(() => {
+      if (current()) inflight.delete(key);
+    });
+  inflight.set(key, started);
+  return started;
+}
+
+/** Have `key` ready before anyone asks for it. Never refetches what is held, and
+ *  never throws: a guess that fails costs nothing but the guess. */
+export async function prefetch<T>(key: string, fetcher: () => Promise<T>): Promise<void> {
+  if (store.has(key)) return;
+  await request(key, fetcher).catch(() => {});
+}
+
 /**
  * Resolve `key`, sharing any request already in flight.
  *
  * `onValue` is called immediately with a cached value when one exists, and again
  * with the fresh value once it arrives, so a caller can render instantly and
  * update in place.
+ *
+ * Call it from useLayoutEffect: a held value is delivered synchronously, so it is
+ * on screen in the first frame rather than one frame after an empty page.
  */
 export function swr<T>(
   key: string,
@@ -55,18 +84,7 @@ export function swr<T>(
   const fresh = cached && Date.now() - cached.at < FRESH_MS;
   if (fresh) return () => { live = false; };
 
-  let request = inflight.get(key) as Promise<T> | undefined;
-  if (!request) {
-    request = fetcher()
-      .then((value) => {
-        store.set(key, { value, at: Date.now() });
-        return value;
-      })
-      .finally(() => inflight.delete(key));
-    inflight.set(key, request as Promise<unknown>);
-  }
-
-  request
+  request(key, fetcher)
     .then((value) => {
       if (live) onValue(value, false);
     })
@@ -85,5 +103,8 @@ export function swr<T>(
 export function invalidate(prefix: string): void {
   for (const key of Array.from(store.keys())) {
     if (key.startsWith(prefix)) store.delete(key);
+  }
+  for (const key of Array.from(inflight.keys())) {
+    if (key.startsWith(prefix)) inflight.delete(key);
   }
 }

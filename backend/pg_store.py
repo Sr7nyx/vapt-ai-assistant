@@ -24,12 +24,20 @@ from psycopg_pool import ConnectionPool
 _DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 
 # Pool is created lazily/opened in init() so importing this module never blocks.
+#
+# autocommit: a lone statement is already atomic, and wrapping it in a transaction
+# costs two more round trips (BEGIN, COMMIT) to a database that is a network away.
+# Anything that must land together says so with conn.transaction().
+#
+# min_size: a page opens with several requests at once, and a new connection costs
+# more round trips than the query it was opened for.
+_POOL_MAX = max(1, int(os.environ.get("PG_POOL_MAX", "5")))
 _pool = ConnectionPool(
     _DATABASE_URL,
-    min_size=1,
-    max_size=int(os.environ.get("PG_POOL_MAX", "5")),
+    min_size=min(3, _POOL_MAX),
+    max_size=_POOL_MAX,
     open=False,
-    kwargs={"row_factory": dict_row, "prepare_threshold": None},
+    kwargs={"row_factory": dict_row, "prepare_threshold": None, "autocommit": True},
 ) if _DATABASE_URL else None
 
 
@@ -279,18 +287,35 @@ def _now():
     return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
 
 
-def _all(sql, params=()):
+def _run(sql, params, fetch):
     with _pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute(sql, params)
-            return cur.fetchall()
+            return fetch(cur)
+
+
+def _fetch(sql, params, fetch):
+    """Run a statement, once more if the connection turned out to be dead.
+
+    Held connections go stale when the database restarts or the pooler drops them,
+    and nothing says so until one is used. Only a SELECT is repeated: a write may
+    have landed before its connection was lost, and must not be made twice.
+    """
+    try:
+        return _run(sql, params, fetch)
+    except psycopg.OperationalError:
+        if not sql.lstrip()[:6].upper() == "SELECT":
+            raise
+        _pool.check()  # Replaces every dead connection, not just the one met.
+        return _run(sql, params, fetch)
+
+
+def _all(sql, params=()):
+    return _fetch(sql, params, lambda cur: cur.fetchall())
 
 
 def _one(sql, params=()):
-    with _pool.connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(sql, params)
-            return cur.fetchone()
+    return _fetch(sql, params, lambda cur: cur.fetchone())
 
 
 def _exec(sql, params=()):
@@ -482,9 +507,17 @@ def create_findings(user_id, project_id, items, actor=""):
 
 
 def get_findings_by_project(user_id, project_id):
-    if not get_project(user_id, project_id):
-        return []
-    return _all("SELECT * FROM findings WHERE project_id = %s ORDER BY id DESC", (project_id,))
+    """The project's findings, or [] when it is empty or not the user's. Ownership
+    is part of the query, so it cannot be skipped and costs no extra round trip."""
+    return _all(
+        """
+        SELECT f.* FROM findings f
+        JOIN projects p ON f.project_id = p.id
+        WHERE f.project_id = %s AND p.user_id = %s
+        ORDER BY f.id DESC
+        """,
+        (project_id, user_id),
+    )
 
 
 def get_findings_by_user(user_id):
@@ -688,7 +721,7 @@ def record_usage_batch(user_id, records):
     if not records:
         return
     with _pool.connection() as conn:
-        with conn.cursor() as cur:
+        with conn.transaction(), conn.cursor() as cur:
             for r in records:
                 cur.execute(
                     """

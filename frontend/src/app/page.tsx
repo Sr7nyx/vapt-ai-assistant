@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { useSession } from "next-auth/react";
 import { api } from "@/lib/api";
 import { Finding, Overview, Project, UsageSummary } from "@/lib/types";
@@ -78,18 +78,18 @@ export default function CaseBoard() {
     };
   }, [token, usageWindow]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!token) return;
     setData(readCache<Overview>(key) ?? null);
     return swr<Overview>(key, () => api.overview(token, projectId), setData);
   }, [token, key, projectId]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!token) return;
     return swr<Project[]>("projects", () => api.listProjects(token), setProjects);
   }, [token]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!token || !projectId) {
       setFindings(null);
       return;

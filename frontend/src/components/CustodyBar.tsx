@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import { Finding, Project } from "@/lib/types";
 import { useProject } from "@/lib/ProjectContext";
 import { swr, readCache } from "@/lib/cache";
+import { warmOthers } from "@/lib/warm";
 import { navigate } from "@/lib/transition";
 import { BY_KEY, OFF_LINE, STATIONS, stationIndex } from "@/lib/stations";
 import { caseState, CaseState } from "@/lib/standing";
@@ -48,6 +49,8 @@ export default function CustodyBar({ onSignOut }: { onSignOut: () => void }) {
   const { projectId, setProjectId } = useProject();
   const [projects, setProjects] = useState<Project[]>([]);
   const [state, setState] = useState<CaseState | null>(null);
+  // The case whose findings have arrived: `state` outlives a switch by a request.
+  const [readyFor, setReadyFor] = useState<number | null>(null);
   const [sheet, setSheet] = useState(false);
 
   const lineRef = useRef<HTMLDivElement>(null);
@@ -59,15 +62,15 @@ export default function CustodyBar({ onSignOut }: { onSignOut: () => void }) {
 
   const idx = stationIndex(path);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!token) return;
-    api.listProjects(token).then(setProjects).catch(() => {});
+    return swr<Project[]>("projects", () => api.listProjects(token), setProjects);
   }, [token, projectId]);
 
   // The selected case's findings, through the same cache key the findings and
   // reports pages use: no extra request when they are open. Refetched on route
   // change so a commit or a review elsewhere moves the line.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!token || !projectId) {
       setState(null);
       return;
@@ -75,8 +78,17 @@ export default function CustodyBar({ onSignOut }: { onSignOut: () => void }) {
     const key = `findings:${projectId}`;
     const cached = readCache<Finding[]>(key);
     if (cached) setState(caseState(cached));
-    return swr<Finding[]>(key, () => api.listFindings(token, projectId), (v) => setState(caseState(v)));
+    return swr<Finding[]>(key, () => api.listFindings(token, projectId), (v) => {
+      setState(caseState(v));
+      setReadyFor(projectId);
+    });
   }, [token, projectId, path]);
+
+  // Once this case is on the page, fetch the others behind it.
+  useEffect(() => {
+    if (!token || !projectId || readyFor !== projectId || projects.length < 2) return;
+    return warmOthers(token, projects, projectId);
+  }, [token, projectId, readyFor, projects]);
 
   // Alt+1..8, in the order they have always had.
   useEffect(() => {

@@ -122,7 +122,7 @@ export default function FindingsPage() {
     });
   }, [token, projectId, cacheKey]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!token || !projectId) {
       setFindings([]);
       setLoading(false);
