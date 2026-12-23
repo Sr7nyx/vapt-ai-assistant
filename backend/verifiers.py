@@ -1125,7 +1125,12 @@ def verify_vulnerable_library(finding, ex):
     else:
         f = _LIB_FILE.search(url) or _LIB_FILE.search(scanner_field(finding, "Evidence"))
         if not f:
-            return _result(INSUFFICIENT, "component", "The finding does not name a library version to look for.", ex)
+            # "nginx Version with Known Vulnerabilities" names a server, not a
+            # script: what can be checked is the version the server reports.
+            server = _server_component(finding, title, ex)
+            if server is not None:
+                return server
+            return None
         lib, ver = f.group(1), f.group(2)
     body = _body(ex) if ex else ""
     hay = (url + "\n" + scanner_field(finding, "Evidence") + "\n" + body).lower()
@@ -1135,6 +1140,31 @@ def verify_vulnerable_library(finding, ex):
     return _result(INSUFFICIENT, "component",
                    f"The scanner names {lib} {ver}, but that version is not visible in the evidence available "
                    "(the body may be an excerpt or bundled).", ex)
+
+
+_PRODUCT = re.compile(r"^\s*([a-z][\w.+-]{1,40})\s+(?:server\s+)?version\b", re.I)
+
+
+def _server_component(finding, title, ex):
+    """A server product claimed to run a vulnerable version: confirmed when the
+    response reports that product with a version, held when it reports the product
+    without one (the scanner may have fingerprinted it another way), and left
+    unclaimed when nothing names it."""
+    m = _PRODUCT.match(title)
+    if not m or ex is None or not (ex.get("response") or {}):
+        return None
+    product = m.group(1).lower()
+    for name in ("server", "x-powered-by"):
+        for value in em.header(ex, name):
+            if product in value.lower():
+                if _VERSION.search(value):
+                    return _result(CONFIRMED, "component",
+                                   f"The server reports \"{value}\": {product} and the version the scanner matched to "
+                                   "known vulnerabilities are visible in the response.", ex, f"{name}: {value}")
+                return _result(INSUFFICIENT, "component",
+                               f"The server names {product} (\"{value}\") but reports no version, so the version the "
+                               "scanner matched cannot be read from this response.", ex, f"{name}: {value}")
+    return None
 
 
 _CRED_PARAM = re.compile(r"(?:^|[?&;])(pass(?:word|wd)?|pwd|passcode|secret|api_?key|access_?token|token|auth)=([^&\s#]{3,})",

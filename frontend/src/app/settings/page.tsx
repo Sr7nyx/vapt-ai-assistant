@@ -229,7 +229,7 @@ export default function SettingsPage() {
 
         <LaneRow
           title="Reviewer model"
-          hint="Audits each finding against its own evidence and drives triage verdicts. Use your strongest reasoning model here: a weak reviewer quietly defeats the point of the review pass."
+          hint="Judges what the code checks cannot settle. Each run it first answers known-answer checks, and a model that fails them, or falls below 90% on its record, is shown but decides nothing. A stronger model settles more; a weaker one cannot make the result wrong."
           value={cfg.reviewModel}
           models={models}
           onChange={(v) => set({ reviewModel: v })}

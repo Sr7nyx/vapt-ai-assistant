@@ -63,29 +63,26 @@ export default function AttackStrip({ projectId }: { projectId: number | null })
 
   return (
     <div className="grid gap-4">
-      <div className="grid gap-2.5">
+      <div className="grid">
         {data.tactics.map((t) => (
-          <div key={t.tactic} className="grid sm:grid-cols-[11rem_minmax(0,1fr)] gap-x-4 gap-y-1">
-            <div className="flex items-baseline gap-2 min-w-0">
-              <span className="text-sm truncate">{t.tactic_name}</span>
-              <span className="text-xs text-muted tabular-nums shrink-0">{t.count}</span>
-            </div>
-            <div className="min-w-0">
-              <span className="block h-1 rounded-full bg-white/5 overflow-hidden mb-1.5">
-                <span
-                  className="grow-x block h-full rounded-full bg-bone/45"
-                  style={{ width: `${(t.count / max) * 100}%` }}
-                />
+          <div key={t.tactic} className="ledger-row grid sm:grid-cols-[11rem_minmax(0,1fr)] gap-x-5 gap-y-1.5 items-start">
+            <div className="grid gap-1.5 min-w-0 pt-[3px]">
+              <span className="flex items-baseline justify-between gap-2 min-w-0">
+                <span className="text-[13px] truncate">{t.tactic_name}</span>
+                <span className="text-[13px] tabular-nums shrink-0">{t.count}</span>
               </span>
-              <span className="flex flex-wrap gap-1.5">
-                {t.techniques.map((e) => (
-                  <span key={e.id} className="chip" title={e.name}>
-                    {e.id}
-                    {e.count > 1 && <span className="text-muted"> &times;{e.count}</span>}
-                  </span>
-                ))}
+              <span className="block h-[3px] bg-white/[0.06] overflow-hidden">
+                <span className="grow-x block h-full bg-bone/60" style={{ width: `${Math.max(3, (t.count / max) * 100)}%` }} />
               </span>
             </div>
+            <span className="flex flex-wrap gap-1.5">
+              {t.techniques.map((e) => (
+                <span key={e.id} className="chip" title={e.name}>
+                  {e.id}
+                  {e.count > 1 && <span className="text-muted"> &times;{e.count}</span>}
+                </span>
+              ))}
+            </span>
           </div>
         ))}
       </div>

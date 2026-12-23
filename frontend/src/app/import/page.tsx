@@ -14,7 +14,7 @@ import { useToast } from "@/components/Toast";
 import { Spinner } from "@/components/Loading";
 import { DemoQuotaBanner, DemoLimitModal, isDemoLimit } from "@/components/DemoQuota";
 import { verdictOf, sevClass } from "@/components/Severity";
-import { VerdictBadge, VerdictChip, ReviewFlag, BasisChip } from "@/components/ReviewPanel";
+import { RowDetermination } from "@/components/ReviewPanel";
 import { useSelection } from "@/hooks/useSelection";
 import { MasterCheckbox, RowCheckbox, SelectionBar } from "@/components/SelectionBar";
 import Pipeline, { triageRows, verdictTone } from "@/components/analyzer/Pipeline";
@@ -232,8 +232,8 @@ export default function ImportPage() {
     };
   }, [parsedKey]);
 
-  // Decisions land like stamps, once each. What the reviewer argued is shown
-  // quietly first; the stamp is for the outcome.
+  // Decisions settle in once each. What the reviewer argued is shown quietly
+  // first; the motion is for the outcome.
   useLayoutEffect(() => {
     if (!listRef.current) return;
     for (const [k, it] of Object.entries(tri.items)) {
@@ -242,7 +242,7 @@ export default function ImportPage() {
       stamped.current.add(i);
       const el = listRef.current.querySelector<HTMLElement>(`[data-verdict="${i}"]`);
       if (el && !motionReduced()) {
-        gsap.fromTo(el, { scale: 1.5, rotate: -6, autoAlpha: 0 }, { scale: 1, rotate: 0, autoAlpha: 1, duration: 0.26, ease: "power4.in" });
+        gsap.fromTo(el, { clipPath: "inset(0 100% 0 0)", x: -4 }, { clipPath: "inset(0 0% 0 0)", x: 0, duration: 0.36, ease: "power3.out", clearProps: "clipPath" });
       }
     }
   }, [tri]);
@@ -409,12 +409,7 @@ export default function ImportPage() {
                               ) : null}
                             </>
                           ) : (
-                            <span className="flex flex-wrap justify-end gap-1">
-                              <VerdictBadge verdict={c._verdict as VerdictResolution | undefined} />
-                              <BasisChip verdict={c._verdict as VerdictResolution | undefined} />
-                              <VerdictChip review={c._review as ReviewSummary | undefined} verdict={c._verdict as VerdictResolution | undefined} />
-                              <ReviewFlag review={c._review as ReviewSummary | undefined} />
-                            </span>
+                            <RowDetermination verdict={c._verdict as VerdictResolution | undefined} review={c._review as ReviewSummary | undefined} />
                           )}
                         </div>
                       </li>
@@ -468,7 +463,7 @@ export default function ImportPage() {
               <ol className="grid gap-2 text-[13px] text-muted">
                 <li><span className="text-text">Parse</span> and <span className="text-text">compare</span> run the moment files land: code only, nothing spent.</li>
                 <li><span className="text-text">Verify</span> checks each candidate&rsquo;s claim against its own evidence.</li>
-                <li><span className="text-text">Challenge</span> is the one model step, and only when you ask: a reviewer argues each actionable candidate.</li>
+                <li><span className="text-text">Challenge</span> is the one model step, and only when you ask: a reviewer argues each candidate code could not settle, after passing known-answer checks.</li>
               </ol>
             </div>
           )}

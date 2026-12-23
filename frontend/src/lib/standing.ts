@@ -1,10 +1,16 @@
 import { Finding } from "./types";
 
-/** The finding's standing in one word: the engine's resolution, overridden by a
- *  deterministic contradiction, which is a fact rather than an opinion. */
+/** The finding's standing in one word.
+ *
+ *  For a stored finding the status IS the decision -- made at intake with the
+ *  whole evidence, or by a person since. The engine's read-time resolution only
+ *  sees the stored excerpt, so it is shown as detail, never as the standing. A
+ *  recheck that refutes a finding still standing as real is surfaced, because
+ *  that is a fact worth a second look. */
 export function standingOf(f: Finding): string {
-  if (f._verification?.status === "REFUTED") return "Contradicted";
-  return f._verdict?.resolved_status || f.status || "Need Review";
+  const s = f.status || "Need Review";
+  if (f._verification?.status === "REFUTED" && s !== "False Positive") return "Contradicted";
+  return s;
 }
 
 /** Whether a finding has left review: it stands as something other than

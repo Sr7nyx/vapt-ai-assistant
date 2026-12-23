@@ -373,5 +373,16 @@ export interface LearningSummary {
     by_status: Record<string, number>;
     useful: boolean;
   };
+  /** Each review model's record on known-answer checks. */
+  reviewers?: {
+    model: string;
+    passed: number;
+    total: number;
+    rate: number;
+    standing: "trusted" | "not trusted" | "warming up";
+    bar: number;
+    min_checks: number;
+    updated_at?: string;
+  }[];
   findings_considered: number;
 }

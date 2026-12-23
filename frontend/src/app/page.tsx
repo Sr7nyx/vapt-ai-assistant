@@ -36,6 +36,16 @@ import { caseNumber } from "@/components/CustodyBar";
 
 type Row = { label: string; count: number };
 
+const STANDING_WORD: Record<string, string> = { "Need Review": "Needs review", "False Positive": "False positive", "Accepted Risk": "Accepted risk" };
+const standingWord = (s: string) => STANDING_WORD[s] || s;
+const STANDING_TEXT: Record<string, string> = {
+  Confirmed: "text-accent",
+  "Need Review": "text-warn",
+  Contradicted: "text-danger",
+  "False Positive": "text-danger",
+  "Accepted Risk": "text-info",
+};
+
 const STANDING_ORDER = ["Confirmed", "Likely Valid", "Need Review", "Needs More Evidence", "Contradicted", "False Positive"];
 const STANDING_TONE: Record<string, string> = {
   Confirmed: "bg-accent",
@@ -44,6 +54,7 @@ const STANDING_TONE: Record<string, string> = {
   "Needs More Evidence": "bg-warn/45",
   Contradicted: "bg-danger",
   "False Positive": "bg-danger/55",
+  "Accepted Risk": "bg-info/70",
 };
 
 export default function CaseBoard() {
@@ -192,8 +203,20 @@ export default function CaseBoard() {
               </span>
             )}
           </div>
-          <h1 className="text-[34px] sm:text-[44px] font-bold leading-[1.02] tracking-[-0.03em] max-w-[18ch]" style={{ fontStretch: "104%" }}>
-            {project?.name || "No case open"}
+          <h1 className="text-[34px] sm:text-[44px] font-bold leading-[1.02] tracking-[-0.03em] max-w-[20ch] text-balance" style={{ fontStretch: "104%" }}>
+            {(() => {
+              // "Client - Scope" style names break with a dash at the start of a
+              // line; set the part after the separator as the case's subtitle.
+              const name = project?.name || "No case open";
+              const m = name.match(/^(.+?)\s+[-\u2013\u2014|:]\s+(.+)$/);
+              if (!m) return name;
+              return (
+                <>
+                  {m[1]}
+                  <span className="block text-text/45">{m[2]}</span>
+                </>
+              );
+            })()}
           </h1>
           <p className="text-[16px] text-text/85 max-w-[60ch] leading-relaxed">{sentence}</p>
           <div className="flex flex-wrap gap-2.5">
@@ -223,7 +246,7 @@ export default function CaseBoard() {
                       <span className={`${sevClass(f.severity)} uppercase tracking-[0.04em] text-[11px] w-14 shrink-0`}>{sevShort(f.severity)}</span>
                       <span className="min-w-0 flex-1 truncate text-[14px]">{f.title}</span>
                       {i < 3 && <span className="lead-dot opacity-70" aria-label="Circled on the print" />}
-                      <span className="text-[12px] text-muted shrink-0 hidden md:inline w-24 text-right">{standingOf(f)}</span>
+                      <span className={`verdict-stamp shrink-0 hidden md:inline-flex w-28 justify-end ${STANDING_TEXT[standingOf(f)] || "text-muted"}`}>{standingWord(standingOf(f))}</span>
                     </Link>
                   </li>
                 ))}
@@ -279,7 +302,7 @@ export default function CaseBoard() {
                   {standings.map((s) => (
                     <span key={s.label} className="flex items-center gap-1.5">
                       <span className={`w-2 h-2 rounded-sm ${STANDING_TONE[s.label] || "bg-muted/50"}`} aria-hidden="true" />
-                      {s.label} <span className="text-text tabular-nums">{s.count}</span>
+                      {standingWord(s.label)} <span className="text-text tabular-nums">{s.count}</span>
                     </span>
                   ))}
                 </div>
@@ -289,12 +312,13 @@ export default function CaseBoard() {
         </Section>
       </div>
 
-      <Section title="Breakdown" note={projectId ? "This case. Severity is shown above." : "Every case in the account. Severity is shown above."}>
-        <div className="flex flex-wrap gap-x-14 gap-y-8">
-          <Table col="Status" rows={data?.by_status || []} />
-          <Table col="Category" rows={data?.by_category || []} />
-        </div>
-      </Section>
+      {(data?.by_category || []).length > 1 && (
+        <Section title="Categories" note={projectId ? "This case." : "Every case in the account."}>
+          <div className="max-w-[640px]">
+            <BarList rows={data?.by_category || []} />
+          </div>
+        </Section>
+      )}
 
       <Section title="Framework coverage" note="Indicative mapping. Findings with no reliable signal stay unmapped rather than guessed.">
         <div className="grid xl:grid-cols-2 gap-x-14 gap-y-8 items-start">
@@ -363,35 +387,3 @@ export default function CaseBoard() {
 }
 
 /** Rows and counts, ruled rather than boxed, with the share drawn in the row. */
-function Table({ col, rows, colorSeverity }: { col: string; rows: Row[]; colorSeverity?: boolean }) {
-  const width = col === "Category" ? "min-w-[22rem]" : "min-w-[15rem]";
-  if (rows.length === 0) {
-    return (
-      <div className={width}>
-        <div className="text-[12px] text-muted mb-2">{col}</div>
-        <p className="text-[12px] text-muted">Nothing yet.</p>
-      </div>
-    );
-  }
-  const total = rows.reduce((sum, r) => sum + r.count, 0) || 1;
-  return (
-    <div className="min-w-0 max-w-full">
-      <div className="text-[12px] text-muted mb-2">{col}</div>
-      <table className={`w-full max-w-sm text-[13px] ${width}`}>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.label} className="border-b border-border/40 last:border-0">
-              <td className="py-1.5 pr-2">{colorSeverity ? <span className={sevClass(r.label)}>{r.label}</span> : r.label}</td>
-              <td className="py-1.5 text-right tabular-nums w-12">{r.count}</td>
-              <td className="py-1.5 w-16 pl-3">
-                <span className="block h-1 rounded-full bg-white/5 overflow-hidden">
-                  <span className="grow-x block h-full rounded-full bg-bone/55" style={{ width: `${(r.count / total) * 100}%` }} />
-                </span>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}

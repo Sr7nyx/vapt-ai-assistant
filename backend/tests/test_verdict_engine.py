@@ -151,6 +151,12 @@ class TestHeld:
         assert r["needs"] == "A second account's request."
         assert r["confidence_label"] == "Low"
 
+    def test_an_undecided_reviewer_is_described_as_undecided(self):
+        """Regression: an undecided review has nothing to cite, and was described
+        as having failed its citations."""
+        r = ve.resolve_verdict({}, review(verdict="Needs More Evidence", calibration="passed"))
+        assert "could not settle it" in r["rationale"] and "cite" not in r["rationale"]
+
     def test_nothing_at_all_is_held(self):
         r = ve.resolve_verdict({}, review(reviewed=False))
         assert r["resolved_status"] == ve.STATUS_NEEDS_REVIEW

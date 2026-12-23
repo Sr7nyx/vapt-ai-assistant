@@ -19,6 +19,7 @@ Local run:
     uvicorn main:app --reload --port 8000
 """
 import os
+import re
 import uuid
 import tempfile
 import threading
@@ -539,6 +540,62 @@ def _strip_annotations(candidate: dict) -> dict:
     return {k: v for k, v in candidate.items() if k not in _ANNOTATION_KEYS}
 
 
+_INTAKE = re.compile(r"^- Decision at intake: (?P<status>[^|]+?) \| (?P<basis>[^|]*?) \| (?P<conf>[^|]*?) \| (?P<why>.*)$",
+                     re.M)
+
+
+def _with_intake(candidate: dict) -> dict:
+    """The candidate with the engine's decision written into its remarks.
+
+    The decision was made with the whole evidence (the pasted input, every
+    instance). A later read has only what was stored, and a recheck of that
+    excerpt can come out "held" for a finding that was proven at intake. The
+    line lets the read show the decision that was actually made, and why.
+    """
+    v = candidate.get("_verdict") or {}
+    status = v.get("resolved_status") if isinstance(v, dict) else ""
+    if not status or status == "Need Review" or not v.get("auto_set"):
+        return candidate
+    if candidate.get("status") != status or _INTAKE.search(str(candidate.get("additional_remarks") or "")):
+        return candidate
+    why = re.sub(r"\s+", " ", str(v.get("rationale") or "")).strip()[:600]
+    conf = v.get("confidence")
+    conf_txt = f"{v.get('confidence_label', '')} {conf:.2f}" if isinstance(conf, (int, float)) else str(v.get("confidence_label", ""))
+    line = f"- Decision at intake: {status} | {v.get('basis_label', '')} | {conf_txt} | {why}"
+    out = dict(candidate)
+    out["additional_remarks"] = (str(candidate.get("additional_remarks") or "").rstrip() + "\n" + line).strip()
+    return out
+
+
+def _stored_decision(f: dict, recheck: dict) -> dict:
+    """The verdict to show for a stored finding: its status, and on what basis.
+
+    The stored status is the decision. When a recheck of the stored excerpt
+    agrees, the recheck is shown (it is the same decision with live detail);
+    when it does not, the decision recorded at intake, or the person who set it,
+    is what the reader needs to see.
+    """
+    stored = str(f.get("status") or "")
+    if not stored or stored in ("Need Review", "Draft") or recheck.get("resolved_status") == stored:
+        return recheck
+    m = _INTAKE.search(str(f.get("additional_remarks") or ""))
+    base = {"signals": recheck.get("signals", {}), "auto_set": False, "needs": "",
+            "recheck": recheck.get("rationale", "")}
+    if m and m.group("status").strip() == stored:
+        label, _, num = (m.group("conf").strip() or "Medium").partition(" ")
+        try:
+            value = float(num)
+        except ValueError:
+            value = {"High": 0.9, "Medium": 0.6}.get(label, 0.4)
+        return dict(base, resolved_status=stored, basis="recorded", basis_label=m.group("basis").strip() or "Recorded",
+                    confidence=value, confidence_label=label or "Medium",
+                    rationale=f"Decided at intake: {m.group('why').strip()}")
+    return dict(base, resolved_status=stored, basis="human", basis_label="Set by a person",
+                confidence=1.0, confidence_label="High",
+                rationale=f"Status set to {stored} during review. The engine's own read of the stored evidence: "
+                          f"{recheck.get('rationale', '')}")
+
+
 def _engine_note(candidate: dict) -> str:
     """The verdict engine's reasoning, if it set this finding's status.
 
@@ -579,7 +636,7 @@ def _annotate(findings, set_status=False):
         if set_status:
             verdict_engine.apply_resolution(f, review, verification)
         else:
-            f["_verdict"] = verdict_engine.resolve_verdict(f, review, verification)
+            f["_verdict"] = _stored_decision(f, verdict_engine.resolve_verdict(f, review, verification))
     return findings
 
 
@@ -593,7 +650,7 @@ def list_findings(project_id: int, user: User = Depends(get_current_user)):
 @app.post("/projects/{project_id}/findings")
 def create_finding(project_id: int, body: FindingIn, user: User = Depends(get_current_user)):
     _require_project(user, project_id)
-    payload = _strip_annotations(body.data)
+    payload = _strip_annotations(_with_intake(body.data))
     fid = store.create_finding(
         user.id, project_id, payload,
         actor=_actor(user), rationale=_engine_note(body.data),
@@ -688,7 +745,7 @@ def commit_candidates(project_id: int, body: CommitIn, user: User = Depends(get_
             updates[target["id"]] = fields
             merged_into += added
             continue
-        to_create.append((_strip_annotations(c), _engine_note(c)))
+        to_create.append((_strip_annotations(_with_intake(c)), _engine_note(c)))
         existing_keys.add(_dupe_key(c))
         if body.merge:
             by_group.setdefault(finding_merge.group_key(c), c)
@@ -963,7 +1020,32 @@ def learning_summary(user: User = Depends(get_current_user)):
         # honest about being weak early rather than silently doing nothing.
         "precedents": precedent.precedent_stats(findings),
         "findings_considered": len(findings),
+        # Each review model's standing on known-answer checks, and whether the
+        # engine currently lets its opinions decide anything.
+        "reviewers": _reviewer_records(user.id),
     }
+
+
+def _reviewer_records(user_id):
+    try:
+        rows = store.list_calibration(user_id)
+    except Exception:
+        return []
+    out = []
+    for r in rows:
+        passed, total = int(r.get("passed") or 0), int(r.get("total") or 0)
+        rate = passed / total if total else 0.0
+        if total < triage_engine.RECORD_MIN_CHECKS:
+            standing = "warming up"
+        elif rate >= triage_engine.RECORD_BAR:
+            standing = "trusted"
+        else:
+            standing = "not trusted"
+        updated = r.get("updated_at")
+        out.append({"model": r.get("model"), "passed": passed, "total": total, "rate": round(rate, 3),
+                    "standing": standing, "bar": triage_engine.RECORD_BAR, "min_checks": triage_engine.RECORD_MIN_CHECKS,
+                    "updated_at": updated.isoformat() if hasattr(updated, "isoformat") else updated})
+    return out
 
 
 @app.get("/jobs")

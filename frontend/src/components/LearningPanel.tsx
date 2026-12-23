@@ -39,8 +39,44 @@ export default function LearningPanel() {
   const cal = data.calibration;
   const reliable = cal.buckets.filter((b) => b.reliable);
 
+  const reviewers = data.reviewers || [];
+
   return (
     <div className="grid gap-6">
+      <div>
+        <div className="text-[12px] font-medium text-muted mb-2">Review models on known-answer checks</div>
+        {reviewers.length === 0 ? (
+          <p className="measure text-sm text-muted">
+            No review has run yet. Before a review model&apos;s opinion may decide anything, it answers questions whose
+            answers are already known; its record builds here.
+          </p>
+        ) : (
+          <>
+            <div className="grid max-w-xl">
+              {reviewers.map((r) => (
+                <div key={r.model} className="ledger-row grid grid-cols-[minmax(0,1fr)_7rem_auto] gap-4 items-center">
+                  <span className="font-mono text-[12.5px] truncate" translate="no" title={r.model}>{r.model}</span>
+                  <span className="text-[13px] tabular-nums text-right">
+                    {r.passed} of {r.total}
+                    <span className="text-muted"> · {Math.round(r.rate * 100)}%</span>
+                  </span>
+                  <span
+                    className={`verdict-stamp justify-end w-24 ${r.standing === "trusted" ? "text-accent" : r.standing === "not trusted" ? "text-danger" : "text-warn"}`}
+                  >
+                    {r.standing === "trusted" ? "Trusted" : r.standing === "not trusted" ? "Not trusted" : "Warming up"}
+                  </span>
+                </div>
+              ))}
+            </div>
+            <p className="measure text-[12px] text-muted mt-3">
+              A model&apos;s opinions decide a finding only when it passes every known-answer check in the run and, past{" "}
+              {reviewers[0].min_checks} checks, its record stays at or above {Math.round(reviewers[0].bar * 100)}%. A model
+              below that is still asked, and its reasoning is shown, but it decides nothing.
+            </p>
+          </>
+        )}
+      </div>
+
       <div>
         <div className="text-[12px] font-medium text-muted mb-2">Confidence calibration</div>
         <p className="measure text-sm mb-3">{cal.verdict}</p>

@@ -64,30 +64,49 @@ export function BasisChip({ verdict, skipCode }: { verdict?: VerdictResolution; 
   return <span className="chip border-border text-muted" title={verdict.rationale}>{verdict.basis_label}</span>;
 }
 
-/** Compact chip for the reviewer's opinion in list rows. Labelled as the
- *  reviewer's, and muted where the engine did not act on it, so it cannot be read
- *  as the outcome. */
-export function VerdictChip({ review, verdict }: { review?: ReviewSummary; verdict?: VerdictResolution }) {
-  if (!review?.reviewed) return null;
-  const acted = verdict?.basis === "reviewer" || verdict?.basis === "reviewers";
+/** A finding's determination at list size: the outcome as a mark and a word with
+ *  its confidence, and beneath (or beside) it what decided it, the reviewer's
+ *  opinion only where the engine did not act on it, and any flags. The same
+ *  language as the finding page's determination, without the four bordered
+ *  chips a row used to carry. */
+export function RowDetermination({
+  verdict,
+  review,
+  inline,
+}: {
+  verdict?: VerdictResolution;
+  review?: ReviewSummary;
+  inline?: boolean;
+}) {
+  if (!verdict) return null;
+  const s = verdict.resolved_status;
+  const held = s === "Need Review";
+  const tone = s === "Confirmed" ? "text-accent" : s === "False Positive" ? "text-danger" : "text-warn";
+  const word = s === "False Positive" ? "False positive" : held ? "Needs review" : s;
+  const acted = verdict.basis === "reviewer" || verdict.basis === "reviewers";
+  const argued =
+    review?.reviewed && !acted
+      ? /false positive/i.test(review.verdict || "") ? "reviewer argued false" : /confirm|valid/i.test(review.verdict || "") ? "reviewer argued real" : ""
+      : "";
+  const flags = review?.warnings?.length || 0;
+  const meta = [held ? "" : verdict.basis_label || "", argued].filter(Boolean).join(" · ");
   return (
-    <span className={`chip ${acted ? tone(review.verdict) : "border-border text-muted"}`} title={review.reasoning || undefined}>
-      reviewer: {review.verdict}
-    </span>
-  );
-}
-
-/** Small warning marker for rows whose verification signals need attention. */
-export function ReviewFlag({ review }: { review?: ReviewSummary }) {
-  if (!review) return null;
-  const count = review.warnings.length;
-  if (count === 0) return null;
-  return (
-    <span
-      className="chip border-danger/60 text-danger"
-      title={review.warnings.join("; ")}
-    >
-      {count} flag{count > 1 ? "s" : ""}
+    <span className={inline ? "inline-flex items-center gap-2.5 flex-wrap" : "grid justify-items-end gap-1"} title={verdict.rationale}>
+      <span className={`verdict-stamp ${tone}`}>
+        {word}
+        {!held && verdict.confidence > 0 && <span className="tabular-nums opacity-70">{Math.round(verdict.confidence * 100)}%</span>}
+      </span>
+      {(meta || flags > 0) && (
+        <span className="text-[11.5px] text-muted leading-none">
+          {meta}
+          {flags > 0 && (
+            <span className="text-warn" title={review?.warnings.join("; ")}>
+              {meta ? " · " : ""}
+              {flags} flag{flags > 1 ? "s" : ""}
+            </span>
+          )}
+        </span>
+      )}
     </span>
   );
 }
@@ -99,10 +118,13 @@ export default function ReviewPanel({
   review,
   verdict,
   verification,
+  headless,
 }: {
   review?: ReviewSummary;
   verdict?: VerdictResolution;
   verification?: Verification;
+  /** The determination is shown above (the finding page): give only the why. */
+  headless?: boolean;
 }) {
   if (!review && !verdict && !verification) return null;
 
@@ -120,8 +142,22 @@ export default function ReviewPanel({
   }
 
   return (
-    <div className="rounded-lg border border-border/60 overflow-hidden">
-      {verdict && (
+    <div className="rounded-lg border border-border/60 overflow-hidden [&>*:last-child]:border-b-0">
+      {verdict && headless && (
+        <div className="px-3 py-2.5 border-b border-border/60 grid gap-1.5">
+          <p className="text-[13px] leading-relaxed">
+            <span className="text-muted">Why: </span>
+            {verdict.rationale}
+          </p>
+          {verdict.resolved_status === "Need Review" && verdict.needs && (
+            <p className="text-[13px]">
+              <span className="text-muted">What would settle it: </span>
+              {verdict.needs}
+            </p>
+          )}
+        </div>
+      )}
+      {verdict && !headless && (
         <div className="px-3 py-2 border-b border-border/60">
           <div className="flex items-center gap-2 flex-wrap">
             <VerdictBadge verdict={verdict} />
@@ -235,6 +271,9 @@ export default function ReviewPanel({
       )}
 
       {review && (
+        (review.severity_disagreement && review.reviewer_severity) || review.exploitability || review.reasoning ||
+        review.evidence_needed || review.warnings.length > 0 || review.cautions.length > 0
+      ) && (
       <div className="px-3 py-2 grid gap-2 text-sm">
         {review.severity_disagreement && review.reviewer_severity && (
           <div className="text-warn text-xs">

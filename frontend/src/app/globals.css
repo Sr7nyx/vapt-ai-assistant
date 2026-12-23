@@ -326,7 +326,15 @@ html[data-motion="reduced"] .reading-zone::after { animation: none; display: non
   }
   .btn:hover:not(:disabled) { background-color: #bcf58f; }
   .btn:active:not(:disabled) { transform: translateY(1px); }
-  .btn:disabled { @apply opacity-40 cursor-not-allowed; }
+  /* Unavailable, not broken: the accent at partial opacity over the dark ground
+     mixes to olive, which reads as a fault. An outline of the button it will
+     become reads as "not yet". */
+  .btn:disabled {
+    @apply cursor-not-allowed;
+    background-color: rgba(var(--phosphor), 0.06);
+    color: rgba(var(--phosphor), 0.5);
+    box-shadow: inset 0 0 0 1px rgba(var(--phosphor), 0.22);
+  }
 
   .btn-sm,
   .btn-sm-danger {
@@ -449,7 +457,7 @@ html[data-motion="reduced"] .reading-zone::after { animation: none; display: non
   }
   .station-wrap { @apply relative flex items-center h-full shrink-0; }
   .station {
-    @apply relative flex items-center gap-1.5 h-full text-[14px] text-muted whitespace-nowrap;
+    @apply relative flex items-center gap-2.5 h-full text-[14px] text-muted whitespace-nowrap;
     transition: color 150ms var(--ease-out);
   }
   .station:hover { @apply text-text; }
@@ -466,7 +474,7 @@ html[data-motion="reduced"] .reading-zone::after { animation: none; display: non
   .station.is-on .node { opacity: 0; }
   .station .count { @apply text-[12px] font-normal text-muted tabular-nums; }
   .station-note {
-    @apply absolute left-[28px] top-[46px] text-[11.5px] leading-none text-muted whitespace-nowrap pointer-events-none;
+    @apply absolute left-[32px] top-[46px] text-[11.5px] leading-none text-muted whitespace-nowrap pointer-events-none;
   }
   .connector {
     @apply flex flex-1 items-center gap-2.5 mx-3;
@@ -748,9 +756,15 @@ html[data-motion="reduced"] .reading-zone::after { animation: none; display: non
   .manifest-state {
     @apply shrink-0 flex flex-col items-end gap-0.5 text-[12px] text-right pt-0.5 max-w-[45%];
   }
+  /* A row's outcome, read at a glance: a mark and a word, the same language as
+     the determination, at list size. */
   .verdict-stamp {
-    @apply inline-block font-semibold uppercase text-[10.5px] tracking-[0.06em] px-1.5 py-px rounded-sm;
-    border: 1.5px double currentColor;
+    @apply inline-flex items-center gap-1.5 font-medium text-[12px] leading-none whitespace-nowrap;
+  }
+  .verdict-stamp::before {
+    content: "";
+    @apply block w-[2px] h-[11px];
+    background: currentColor;
   }
   .toggle {
     @apply inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full border border-border text-[12.5px] text-muted;
@@ -860,16 +874,48 @@ html[data-motion="reduced"] .reading-zone::after { animation: none; display: non
   }
 
   /* Review stamp: double-ruled, condensed, struck slightly off square. */
-  .stamp {
-    @apply inline-flex items-center gap-2 uppercase font-extrabold text-[13px] leading-none px-2.5 py-1.5 select-none;
-    font-stretch: 72%;
-    letter-spacing: 0.08em;
-    border: 2px solid currentColor;
-    outline: 1px solid currentColor;
-    outline-offset: 2px;
-    transform: rotate(-2.5deg);
-    transform-origin: 50% 60%;
+  /* A row's action, quiet until the row is in hand: a list of forty rows with a
+     bordered button on each reads as forty buttons. Always visible on touch,
+     where there is no hover, and on keyboard focus. */
+  @media (hover: hover) and (pointer: fine) {
+    .row-act .row-act-btn { border-color: transparent; background: transparent; color: #939b94; }
+    .row-act:hover .row-act-btn,
+    .row-act:focus-within .row-act-btn { @apply border-border text-text; background-color: rgba(21, 25, 22, 0.6); }
+    .row-act:hover { background-color: rgba(255, 255, 255, 0.015); }
   }
+
+  /* A ruled ledger line, for any list of label / meter / count. */
+  .ledger-row { @apply py-2.5 border-b border-border/60; }
+  .ledger-row:first-child { @apply border-t; }
+
+  /* The determination: a lab report's result field. See VerdictStamp.tsx. */
+  .determination {
+    @apply relative grid gap-1 pl-3.5 py-0.5 select-none;
+    min-width: 172px;
+  }
+  .det-rule {
+    @apply absolute left-0 top-0 bottom-0 w-[2px];
+    background: currentColor;
+    transform-origin: 50% 0;
+  }
+  .det-label {
+    @apply text-[10.5px] uppercase tracking-[0.16em] text-muted leading-none;
+  }
+  .det-word {
+    @apply text-[19px] leading-tight font-semibold tracking-[-0.01em];
+  }
+  .det-meta { @apply flex items-center gap-2.5; }
+  .det-scale { @apply inline-flex items-end gap-[2px] h-[9px]; }
+  .det-mark {
+    @apply block w-[3px] h-[9px];
+    background: #323a34;
+    transform-origin: 50% 100%;
+  }
+  /* Every fifth mark is longer, as on a photographic scale. */
+  .det-mark:nth-child(5n) { height: 9px; }
+  .det-mark:not(:nth-child(5n)) { height: 6px; }
+  .det-mark.is-on { background: currentColor; }
+  .det-basis { @apply text-[12px] text-muted leading-none whitespace-nowrap; }
 
   /* -------------------------------------------------------------------------
      Motion utilities. Every one has a reduced path.

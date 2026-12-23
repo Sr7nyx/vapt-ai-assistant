@@ -233,14 +233,14 @@ def resolve_verdict(finding, review=None, verification=None):
             reasons.append("the review model did not pass this run's known-answer checks, so its opinion "
                            "is shown but decides nothing" if review.get("calibration") == "failed"
                            else "no known-answer check ran, so the review model's opinion decides nothing")
+        elif lean == 0:
+            reasons.append("the reviewer could not settle it from the evidence")
         elif not cited:
             reasons.append("the reviewer's verdict did not cite evidence lines that check out")
         elif lean <= -2 or (lean >= 1 and _confirm_needs_second()):
             reasons.append(f"one review judged it {'a false positive' if lean <= -2 else 'real'}, but a model-only "
                            "decision needs a second, independent review to agree"
                            + (" and it did not" if second == "disagrees" else ""))
-        elif lean == 0:
-            reasons.append("the reviewer could not settle it from the evidence")
     if not reasons:
         reasons.append("nothing in the evidence settles the claim either way")
     direction = "leans valid" if lean >= 1 else "leans false positive" if lean <= -1 else "open"

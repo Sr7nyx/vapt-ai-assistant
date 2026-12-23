@@ -20,7 +20,7 @@ import { useSelection } from "@/hooks/useSelection";
 import { MasterCheckbox, RowCheckbox, SelectionBar } from "@/components/SelectionBar";
 import FindingEditor from "@/components/FindingEditor";
 import { sevClass } from "@/components/Severity";
-import ReviewPanel, { VerdictBadge, VerdictChip, ReviewFlag, VerifiedChip, BasisChip } from "@/components/ReviewPanel";
+import ReviewPanel, { RowDetermination } from "@/components/ReviewPanel";
 import EvidenceBench, { Exhibit, Mark } from "@/components/analyzer/EvidenceBench";
 import Pipeline, { analyzeLogged, analyzeRows } from "@/components/analyzer/Pipeline";
 
@@ -371,7 +371,7 @@ export default function AnalyzerPage() {
           <h1 className="text-[22px] font-semibold tracking-[-0.015em]">Analyzer</h1>
           <p className="text-[14px] text-muted max-w-[78ch]">
             Paste the evidence. Code marks what is observably in it; a model drafts findings from it; code checks each claim
-            against its exchange; a second model argues every finding before you see it.
+            against its exchange; a reviewer argues only what code cannot settle, and decides nothing until it passes known-answer checks.
           </p>
         </div>
         {examined && !running && (
@@ -629,11 +629,7 @@ export default function AnalyzerPage() {
                             </span>
                           </span>
                           <span className="flex flex-wrap items-center gap-1.5 pl-[54px]">
-                            <VerdictBadge verdict={f._verdict as VerdictResolution | undefined} />
-                            <VerifiedChip verification={f._verification as Verification | undefined} />
-                            <BasisChip verdict={f._verdict as VerdictResolution | undefined} skipCode />
-                            <VerdictChip review={f._review as ReviewSummary | undefined} verdict={f._verdict as VerdictResolution | undefined} />
-                            <ReviewFlag review={f._review as ReviewSummary | undefined} />
+                            <RowDetermination inline verdict={f._verdict as VerdictResolution | undefined} review={f._review as ReviewSummary | undefined} />
                             {typeof f.cwe === "string" && f.cwe && <span className="font-mono text-[11.5px] text-muted">{f.cwe}</span>}
                             <span className="min-w-0 max-w-full overflow-hidden"><AssetCell f={f} /></span>
                           </span>

@@ -1004,3 +1004,9 @@ def add_calibration(user_id, model, passed, total):
         """,
         (user_id, str(model or "")[:200], int(passed), int(total)),
     )
+
+
+def list_calibration(user_id):
+    """Every review model's known-answer record for this account, most used first."""
+    return _all("SELECT model, passed, total, updated_at FROM model_calibration WHERE user_id = %s "
+                "ORDER BY total DESC, model", (user_id,)) or []

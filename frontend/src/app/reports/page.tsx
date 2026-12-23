@@ -9,12 +9,22 @@ import { useToast } from "@/components/Toast";
 import MultiSelect from "@/components/MultiSelect";
 import { useSelection } from "@/hooks/useSelection";
 import { MasterCheckbox, RowCheckbox } from "@/components/SelectionBar";
-import { sevClass } from "@/components/Severity";
+import { sevClass, sevShort } from "@/components/Severity";
+import { standingOf } from "@/lib/standing";
 import { Skeleton } from "@/components/Loading";
 import { Section, Figure } from "@/components/Terminal";
 import PageHead from "@/components/PageHead";
 import Pipeline, { PipeRow } from "@/components/analyzer/Pipeline";
-import { exhibitMap, exhibitTag } from "@/lib/exhibits";
+import { exhibitMap, exhibitTag, sevIndex } from "@/lib/exhibits";
+
+const STANDING_TEXT: Record<string, string> = {
+  Confirmed: "text-accent",
+  "Need Review": "text-warn",
+  Contradicted: "text-danger",
+  "False Positive": "text-danger",
+  "Accepted Risk": "text-info",
+};
+const STANDING_WORD: Record<string, string> = { "Need Review": "Needs review", "False Positive": "False positive", "Accepted Risk": "Accepted risk" };
 
 /**
  * Reports.
@@ -332,6 +342,34 @@ export default function ReportsPage() {
               ))}
               <Figure label="Of" value={findings.length} />
             </div>
+
+            {!pick && (wholeProject ? findings : included).length > 0 && (
+              // The document's contents, in the order a reader meets them. Seeing
+              // the list is the quickest check that the selection is the one meant.
+              <div className="grid gap-2">
+                <div className="flex items-baseline justify-between">
+                  <span className="text-[12px] text-muted">Contents, worst first</span>
+                  <span className="text-[12px] text-muted tabular-nums">{(wholeProject ? findings : included).length} findings</span>
+                </div>
+                <ol className="bench pane-scroll max-h-[420px] overflow-y-auto divide-y divide-border/50">
+                  {[...(wholeProject ? findings : included)]
+                    .sort((a, b) => sevIndex(String(a.severity || "")) - sevIndex(String(b.severity || "")) || a.id - b.id)
+                    .map((f) => {
+                      const st = standingOf(f);
+                      return (
+                        <li key={f.id} className="flex items-center gap-3 px-3 py-2 min-w-0">
+                          <span className="exhibit">{exhibitTag(exhibits.get(f.id))}</span>
+                          <span className={`${sevClass(String(f.severity || ""))} uppercase tracking-[0.04em] text-[11px] w-16 shrink-0 hidden sm:inline`}>
+                            {sevShort(String(f.severity || ""))}
+                          </span>
+                          <span className="flex-1 min-w-0 truncate text-[13.5px]">{String(f.title)}</span>
+                          <span className={`verdict-stamp shrink-0 ${STANDING_TEXT[st] || "text-muted"}`}>{STANDING_WORD[st] || st}</span>
+                        </li>
+                      );
+                    })}
+                </ol>
+              </div>
+            )}
 
             {pick && (
               <div className="bench pane-scroll max-h-80 overflow-y-auto">

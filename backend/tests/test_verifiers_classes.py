@@ -126,6 +126,16 @@ class TestDisclosure:
                   url="https://app.example.test/js/jquery-1.8.1.min.js")
         assert r["status"] == v.CONFIRMED
 
+    def test_a_server_version_claim_is_checked_against_the_server_header(self):
+        """Regression: a library check claimed "nginx Version with Known
+        Vulnerabilities" and held it for not naming a library version."""
+        yes = check("nginx Version with Known Vulnerabilities", ex(headers=[HTML, "Server: nginx/1.18.0"]))
+        bare = check("nginx Version with Known Vulnerabilities", ex(headers=[HTML, "Server: nginx"]))
+        none = check("nginx Version with Known Vulnerabilities", ex(headers=[HTML]))
+        assert yes["status"] == v.CONFIRMED and "nginx/1.18.0" in yes["summary"]
+        assert bare["status"] == v.INSUFFICIENT and "no version" in bare["summary"]
+        assert none is None
+
     def test_a_password_in_the_url(self):
         r = check("Password Sent in URL Query String",
                   ex(path="/login?user=a&password=Winter1", status="302 Found", headers=["Location: /"], body=""),

@@ -113,9 +113,13 @@ export default function CustodyBar({ onSignOut }: { onSignOut: () => void }) {
         gsap.to(marker, { autoAlpha: 0, duration: 0.15, overwrite: true });
         return;
       }
-      const l = line.getBoundingClientRect();
+      // The marker's origin, read off the marker itself: where it is now minus
+      // how far it has been moved. Measuring from the line instead left it 10px
+      // right of its node and against the label, because the line is not the box
+      // the marker is laid out in.
+      const origin = marker.getBoundingClientRect().left - (Number(gsap.getProperty(marker, "x")) || 0);
       const n = node.getBoundingClientRect();
-      const x = n.left - l.left + n.width / 2 - marker.offsetWidth / 2;
+      const x = n.left + n.width / 2 - marker.offsetWidth / 2 - origin;
       if (!animate || motionReduced()) {
         gsap.set(marker, { x, y: 0, autoAlpha: 1, overwrite: true });
         return;
@@ -143,7 +147,18 @@ export default function CustodyBar({ onSignOut }: { onSignOut: () => void }) {
       place(false);
     });
     ro.observe(line);
-    return () => ro.disconnect();
+    // Web fonts swap in after first placement and widen the labels to the left,
+    // moving every station while the line keeps its width -- so the observer
+    // never fires and the marker is left behind its node.
+    let alive = true;
+    const refit = () => alive && place(false);
+    document.fonts?.ready.then(refit).catch(() => {});
+    document.fonts?.addEventListener?.("loadingdone", refit);
+    return () => {
+      alive = false;
+      ro.disconnect();
+      document.fonts?.removeEventListener?.("loadingdone", refit);
+    };
   }, [idx]);
 
   // --- Review progress ----------------------------------------------------------

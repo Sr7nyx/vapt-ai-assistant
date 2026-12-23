@@ -33,14 +33,14 @@ const CAPABILITIES: { key: Exclude<PrintFocus, null>; label: string; title: stri
     label: "Verify",
     title: "Claims are checked in code",
     body:
-      "Evidence is parsed into HTTP exchanges and each finding is bound to the one it concerns. Twelve deterministic checks settle it from that exchange.",
+      "Evidence is parsed into HTTP exchanges and each finding is bound to the one it concerns. Twenty-two deterministic checks settle it from that exchange.",
   },
   {
     key: "challenge",
     label: "Challenge",
-    title: "A second model argues back",
+    title: "A reviewer has to earn its say",
     body:
-      "A reviewer makes the false-positive case for every finding. A fixed rule combines the signals, so ambiguous findings are held rather than forced.",
+      "A model judges only what code cannot settle, after passing known-answer checks, and must cite the evidence lines it relies on. Ambiguous findings are held rather than forced.",
   },
   {
     key: "report",

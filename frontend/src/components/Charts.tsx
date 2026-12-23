@@ -65,22 +65,22 @@ export function BarList({
   if (rows.length === 0) return <p className="text-muted text-sm">Nothing to show yet.</p>;
   const max = fixedMax ?? Math.max(...rows.map((r) => r.count), 1);
 
+  // A ledger: label, meter and count on one line, so the eye reads across a row
+  // instead of hunting for which number belongs to which bar.
   return (
-    <div className="grid gap-2">
+    <div className="grid">
       {rows.map((r) => {
         const muted = emphasise ? !emphasise(r.label) : false;
         return (
-          <div key={r.label} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 items-center">
-            <div className="min-w-0">
-              <div className={`text-xs truncate mb-1 ${muted ? "text-muted" : ""}`}>{r.label}</div>
-              <div className="h-1.5 w-full rounded-full bg-white/5 overflow-hidden">
-                <div
-                  className={`grow-x h-full rounded-full transition-all ${muted ? "bg-muted/40" : "bg-bone/55"}`}
-                  style={{ width: `${Math.max(2, (r.count / max) * 100)}%` }}
-                />
-              </div>
-            </div>
-            <span className="text-sm tabular-nums w-8 text-right">{r.count}</span>
+          <div key={r.label} className="ledger-row grid grid-cols-[minmax(0,1fr)_7rem_2.25rem] gap-4 items-center">
+            <span className={`text-[13px] truncate ${muted ? "text-muted" : ""}`} title={r.label}>{r.label}</span>
+            <span className="block h-[3px] w-full bg-white/[0.06] overflow-hidden">
+              <span
+                className={`grow-x block h-full ${muted ? "bg-muted/40" : "bg-bone/60"}`}
+                style={{ width: `${Math.max(3, (r.count / max) * 100)}%` }}
+              />
+            </span>
+            <span className="text-[13px] tabular-nums text-right">{r.count}</span>
           </div>
         );
       })}

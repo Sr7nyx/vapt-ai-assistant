@@ -436,14 +436,20 @@ function FindingDetail({
       )}
 
       <header className="grid gap-3">
-        <div className="flex items-center gap-3 flex-wrap">
-          <span ref={tagRef} className="exhibit text-[13px] h-6 min-w-[52px]" aria-label={`Exhibit ${Number(ex)}`}>EX {ex}</span>
-          <span className={`${sevClass(f.severity)} uppercase tracking-[0.05em] text-[12px]`}>{f.severity}</span>
-          {f.cvss && <span className="font-mono text-[12px] text-muted" translate="no">CVSS {String(f.cvss)}</span>}
-          {f.cwe && <span className="font-mono text-[12px] text-muted" translate="no">{f.cwe}</span>}
-          <span className="ml-auto"><VerdictStamp status={standingOf(f)} playKey={f.id} delay={lifting ? STAMP_AFTER_LIFT : 0} /></span>
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-6">
+          <div className="grid gap-3 min-w-0 flex-1">
+            <div className="flex items-center gap-3 flex-wrap">
+              <span ref={tagRef} className="exhibit text-[13px] h-6 min-w-[52px]" aria-label={`Exhibit ${Number(ex)}`}>EX {ex}</span>
+              <span className={`${sevClass(f.severity)} uppercase tracking-[0.05em] text-[12px]`}>{f.severity}</span>
+              {f.cvss && <span className="font-mono text-[12px] text-muted" translate="no">CVSS {String(f.cvss)}</span>}
+              {f.cwe && <span className="font-mono text-[12px] text-muted" translate="no">{f.cwe}</span>}
+            </div>
+            <h2 ref={titleRef} id={`f-${f.id}`} className="text-[22px] leading-tight font-semibold tracking-[-0.015em] max-w-[40ch] text-balance">{f.title}</h2>
+          </div>
+          <div className="shrink-0 sm:pt-0.5">
+            <VerdictStamp status={standingOf(f)} verdict={f._verdict} playKey={f.id} delay={lifting ? STAMP_AFTER_LIFT : 0} />
+          </div>
         </div>
-        <h2 ref={titleRef} id={`f-${f.id}`} className="text-[22px] leading-tight font-semibold tracking-[-0.015em] max-w-[40ch]">{f.title}</h2>
         {asset && !isMerged(rec) && (
           asset.startsWith("http") ? (
             <a href={asset} target="_blank" rel="noreferrer" className="font-mono text-[12px] text-accent hover:underline break-all" translate="no">{asset}</a>
@@ -456,7 +462,6 @@ function FindingDetail({
           {fw.owasp && <span className="chip">{fw.owasp}</span>}
           {fw.pci && <span className="chip">{/^pci/i.test(fw.pci) ? fw.pci : `PCI ${fw.pci}`}</span>}
           {fw.attack && <span className="chip">ATT&amp;CK {fw.attack}</span>}
-          {f.status && <span className="chip">Status: {f.status}</span>}
         </div>
         <div className="flex flex-wrap gap-2 pt-1">
           <button className="btn-sm" onClick={onEdit}>Edit</button>
@@ -466,7 +471,7 @@ function FindingDetail({
       </header>
 
       <InstanceList f={rec} />
-      <ReviewPanel review={f._review} verdict={f._verdict} verification={f._verification} />
+      <ReviewPanel review={f._review} verdict={f._verdict} verification={f._verification} headless />
       {typeof f.description === "string" && f.description && <Detail label="Description">{f.description}</Detail>}
       {typeof f.evidence === "string" && f.evidence && <Detail label="Evidence" evidence>{f.evidence}</Detail>}
       {typeof f.remediation === "string" && f.remediation && <Detail label="Remediation">{f.remediation}</Detail>}

@@ -33,6 +33,15 @@ const OUTCOME_TONE: Record<string, string> = {
   "Accepted Risk": "text-muted",
 };
 
+
+const STATUS_TONE: Record<string, string> = {
+  Confirmed: "text-accent",
+  "Need Review": "text-warn",
+  "False Positive": "text-danger",
+  "Accepted Risk": "text-info",
+};
+const STATUS_WORD: Record<string, string> = { "Need Review": "Needs review", "False Positive": "False positive", "Accepted Risk": "Accepted risk" };
+
 export default function RetestPage() {
   const { data: session } = useSession();
   const token = session?.id_token;
@@ -205,7 +214,7 @@ export default function RetestPage() {
               </div>
               <ul className="bench divide-y divide-border/60">
                 {outstanding.map((c) => (
-                  <li key={c.id} className="flex items-center gap-3 px-3 py-2.5 min-w-0">
+                  <li key={c.id} className="row-act flex items-center gap-3 px-3 py-2.5 min-w-0">
                     <span className="exhibit">{tag(c.id)}</span>
                     <span className={`${sevClass(c.severity)} uppercase tracking-[0.04em] text-[11px] w-16 shrink-0 hidden sm:inline`}>{sevShort(c.severity)}</span>
                     <span className="flex-1 min-w-0">
@@ -214,8 +223,8 @@ export default function RetestPage() {
                         <span className="block truncate font-mono text-[11px] text-muted" translate="no">{c.affected_url}</span>
                       )}
                     </span>
-                    <span className="text-[12px] text-muted shrink-0 hidden md:inline">{c.status}</span>
-                    <button className="btn-sm shrink-0" onClick={() => setTarget(c)} aria-label={`Record outcome for ${c.title}`}>
+                    <span className={`verdict-stamp shrink-0 hidden md:inline-flex ${STATUS_TONE[c.status || ""] || "text-muted"}`}>{STATUS_WORD[c.status || ""] || c.status}</span>
+                    <button className="btn-sm row-act-btn shrink-0" onClick={() => setTarget(c)} aria-label={`Record outcome for ${c.title}`}>
                       <span className="hidden sm:inline">Record outcome</span>
                       <span className="sm:hidden">Record</span>
                     </button>
