@@ -1,13 +1,14 @@
 "use client";
-import { useEffect, useId, useMemo, useRef } from "react";
+import { CSSProperties, useEffect, useId, useMemo, useRef } from "react";
 import { gsap } from "@/lib/gsap";
 import { motionReduced } from "@/lib/motion";
+import GEOMETRY from "@/lib/print-ridges.json";
 
 /**
  * The latent print.
  *
- * The sign-in page's one image: a single fingerprint in bone ink, and a forensic
- * loupe that the pointer carries over it. Under the glass the ridges give way to
+ * The sign-in page's one image: a single fingerprint lifted in bone powder, and a
+ * forensic loupe that the pointer carries over it. Under the glass the ridges give way to
  * what they are made of -- every ridge is a line of HTTP evidence, set along its
  * curve. Three ridge endings are circled the way an examiner circles minutiae;
  * those are the findings, and the loupe tags each one as it passes. One of them
@@ -27,7 +28,14 @@ import { motionReduced } from "@/lib/motion";
  * Reduced motion: no entrance and no drift; the loupe rests on the first finding
  * and moves only where the pointer puts it.
  *
- * Synthetic: the print is generated, the evidence invented.
+ * With `chart` it is presented the way an examiner charts a print for court: the
+ * findings numbered at the ridge they sit on, leader lines out to the margin, and
+ * a photographic scale along two edges.
+ *
+ * Synthetic: the print is grown by an algorithm (design/latent-print), not taken
+ * from a finger, and the evidence is invented. The picture and the ridge paths
+ * come from the same run, so the text under the glass lies on the ridges seen
+ * outside it.
  *
  * Performance. The evidence under the glass is about thirty lines of text set
  * along curves, which is expensive to lay out and paint. So it is never repainted
@@ -51,16 +59,19 @@ function fit(t: string) {
   return (sp > 12 ? cut.slice(0, sp) : cut).replace(/[\s,;:–-]+$/, "") + "…";
 }
 
-export type PrintMark = { n: string; title: string; out?: boolean };
+export type PrintStanding = "Confirmed" | "Needs review" | "False positive";
+export type PrintMark = { n: string; title: string; out?: boolean; standing?: PrintStanding };
 /** Where the loupe is held: a mark by index, or the whole print. */
 export type PrintHold = number | "all" | null;
 
 const W = 400;
 const H = 480;
-const CX = 200;
+const CX = 204;
 const CY = 236;
-const RIDGES = 27;
-const LENS_R = 64;
+const LENS_R = 68;
+// Ridges on a real finger sit about half a millimetre apart; at that scale a
+// millimetre is this many print units, which is what the rulers are cut to.
+const MM = 14.8;
 const MAG = 1.75;
 
 const EVIDENCE = [
@@ -82,83 +93,20 @@ const EVIDENCE = [
 // Where the (up to three) findings sit; each snaps to the nearest real ridge
 // ending. The default marks are the sign-in page's synthetic ones.
 const SPOTS: [number, number][] = [
-  [150, 272],
-  [262, 186],
-  [236, 336],
+  [255, 166],
+  [288, 246],
+  [238, 339],
 ];
 const DEFAULT_MARKS: PrintMark[] = [
-  { n: "01", title: "Server version disclosed" },
-  { n: "02", title: "Cookie lacks HttpOnly" },
-  { n: "03", title: "CSP missing", out: true },
+  { n: "01", title: "Server version disclosed", standing: "Confirmed" },
+  { n: "02", title: "Cookie lacks HttpOnly", standing: "Needs review" },
+  { n: "03", title: "CSP missing", out: true, standing: "False positive" },
 ];
 const FOCUS_TO: Record<Exclude<PrintFocus, null>, number | "all"> = { verify: 0, challenge: 2, report: "all" };
 
-// --- Geometry ------------------------------------------------------------------
-// A loop pattern: nested, drifting ellipses read as ridges. Each ridge is broken
-// once where it would sweep towards the delta, at a slightly different angle per
-// ridge, and some are broken again elsewhere -- so the ridge endings (minutiae)
-// are scattered as in a real print rather than lined up in a wedge.
-// Deterministic, so server and client draw the same print.
-
-type Ridge = { d: string; len: number; start: [number, number]; end: [number, number]; k: number };
-
-const hash = (n: number) => {
-  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
-  return x - Math.floor(x);
-};
-
-function segment(k: number, t0: number, t1: number): Ridge {
-  const a = 6 + k * 6.9;
-  const b = a * 1.22;
-  const cx = CX + k * 0.55;
-  const cy = CY - k * 1.0 + Math.max(0, k - 17) * 1.4;
-  const steps = Math.max(8, Math.round(((t1 - t0) / (Math.PI * 2)) * (60 + k * 7)));
-  let d = "";
-  let len = 0;
-  let px = 0;
-  let py = 0;
-  let first: [number, number] = [0, 0];
-  for (let i = 0; i <= steps; i++) {
-    const t = t0 + ((t1 - t0) * i) / steps;
-    const wob =
-      1 +
-      0.05 * Math.sin(2 * t + k * 0.35) +
-      0.024 * Math.sin(5 * t + k * 1.3) +
-      0.012 * Math.sin(9 * t + k) -
-      0.035 * Math.max(0, -Math.sin(t)) * (k / RIDGES); // flatter towards the tip
-    const x = cx + a * wob * Math.cos(t);
-    const y = cy + b * wob * Math.sin(t);
-    if (i === 0) {
-      d = `M${x.toFixed(1)} ${y.toFixed(1)}`;
-      first = [x, y];
-    } else {
-      d += `L${x.toFixed(1)} ${y.toFixed(1)}`;
-      len += Math.hypot(x - px, y - py);
-    }
-    px = x;
-    py = y;
-  }
-  return { d, len, start: first, end: [px, py], k };
-}
-
-function ridges(): Ridge[] {
-  const out: Ridge[] = [];
-  for (let k = 1; k <= RIDGES; k++) {
-    const gapMid = Math.PI / 2 + 0.35 + (hash(k) - 0.5) * 1.5;
-    const gap = 0.09 + k * 0.006;
-    const t0 = gapMid + gap;
-    const t1 = gapMid + Math.PI * 2 - gap;
-    // A second break on some ridges, somewhere along the upper half.
-    if (k > 3 && hash(k + 40) > 0.45) {
-      const tb = t0 + (t1 - t0) * (0.25 + hash(k + 80) * 0.5);
-      const g = 0.06 + hash(k + 9) * 0.05;
-      out.push(segment(k, t0, tb - g), segment(k, tb + g, t1));
-    } else {
-      out.push(segment(k, t0, t1));
-    }
-  }
-  return out;
-}
+type Ridge = { d: string; len: number };
+const RIDGES: Ridge[] = GEOMETRY.d.map((d, i) => ({ d, len: GEOMETRY.len[i] }));
+const ENDS = GEOMETRY.ends as [number, number][];
 
 function evidenceFor(k: number, len: number, EVIDENCE: string[]): string {
   // Each ridge carries the evidence from a different line onward, repeated to its
@@ -173,12 +121,50 @@ function evidenceFor(k: number, len: number, EVIDENCE: string[]): string {
   return s;
 }
 
+const STANDING_TONE: Record<string, string> = {
+  Confirmed: "text-accent",
+  "Needs review": "text-warn",
+  "False positive": "text-danger",
+};
+
+/** From the ring's edge out to the margin, level with its label. */
+const leader = (x: number, y: number) => `M${(x + 8.5).toFixed(1)} ${y.toFixed(1)}L${W + 14} ${y.toFixed(1)}`;
+
+/** The L-shaped photographic scale a print is photographed against, in true
+ *  proportion to the ridges: millimetres along the foot and the left edge. */
+function Scale() {
+  const tick = (i: number) => (i % 10 === 0 ? 9 : i % 5 === 0 ? 6.5 : 4);
+  const x0 = 14;
+  const y0 = H - 4;
+  const nx = 25;
+  const ny = 30;
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="lp-layer lp-scale" aria-hidden="true">
+      <path d={`M${x0} ${y0 - ny * MM}V${y0}H${x0 + nx * MM}`} />
+      {Array.from({ length: nx }, (_, k) => k + 1).map((i) => (
+        <line key={`x${i}`} x1={x0 + i * MM} x2={x0 + i * MM} y1={y0} y2={y0 - tick(i)} />
+      ))}
+      {Array.from({ length: ny }, (_, k) => k + 1).map((i) => (
+        <line key={`y${i}`} y1={y0 - i * MM} y2={y0 - i * MM} x1={x0} x2={x0 + tick(i)} />
+      ))}
+      {[10, 20].map((i) => (
+        <g key={i}>
+          <text x={x0 + i * MM} y={y0 + 11} textAnchor="middle">{i}</text>
+          <text x={x0 - 5} y={y0 - i * MM + 3} textAnchor="end">{i}</text>
+        </g>
+      ))}
+      <text x={x0 + nx * MM} y={y0 + 11} textAnchor="end">mm</text>
+    </svg>
+  );
+}
+
 export default function LatentPrint({
   focus = null,
   hold,
   marks = DEFAULT_MARKS,
   evidence = EVIDENCE,
   label,
+  chart = false,
 }: {
   focus?: PrintFocus;
   /** Overrides focus: hold the loupe on mark i, or open it over the whole print. */
@@ -187,11 +173,15 @@ export default function LatentPrint({
   /** Lines set along the ridges. */
   evidence?: string[];
   label?: string;
+  /** Chart the findings: leader lines, margin labels and a photographic scale. */
+  chart?: boolean;
 }) {
-  const geo = useMemo(ridges, []);
+  const geo = RIDGES;
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
   const root = useRef<HTMLDivElement>(null);
   const base = useRef<SVGSVGElement>(null);
+  const inkEl = useRef<HTMLDivElement>(null);
+  const ownHold = useRef<number | null>(null); // a margin label under the pointer
   const lensEl = useRef<HTMLDivElement>(null);
   const innerEl = useRef<HTMLDivElement>(null);
   const ringEl = useRef<HTMLDivElement>(null);
@@ -202,13 +192,12 @@ export default function LatentPrint({
   const linesKey = lines.join("\n");
 
   const points = useMemo(() => {
-    const ends = geo.flatMap((r) => [r.start, r.end]).filter(([x, y]) => ((x - CX) / 168) ** 2 + ((y - CY - 8) / 212) ** 2 < 1);
     const used = new Set<number>();
     return marks.slice(0, SPOTS.length).map((m, idx) => {
       const at = SPOTS[idx];
       let best = 0;
       let bd = Infinity;
-      ends.forEach(([x, y], i) => {
+      ENDS.forEach(([x, y], i) => {
         const d = Math.hypot(x - at[0], y - at[1]);
         if (d < bd && !used.has(i)) {
           bd = d;
@@ -216,10 +205,10 @@ export default function LatentPrint({
         }
       });
       used.add(best);
-      return { ...m, x: ends[best][0], y: ends[best][1] };
+      return { ...m, x: ENDS[best][0], y: ENDS[best][1] };
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [geo, marksKey]);
+  }, [marksKey]);
 
   // The text along each ridge, built once per evidence set.
   const texts = useMemo(() => geo.map((r, i) => evidenceFor(i, r.len, lines)), [geo, linesKey]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -230,7 +219,8 @@ export default function LatentPrint({
     const lens = lensEl.current;
     const inner = innerEl.current;
     const ring = ringEl.current;
-    if (!el || !svg || !lens || !inner || !ring) return;
+    const ink = inkEl.current;
+    if (!el || !svg || !ink || !lens || !inner || !ring) return;
     const reduced = motionReduced();
     const st = { x: points[0]?.x ?? CX, y: points[0]?.y ?? CY, s: reduced ? 1 : 0, open: false };
     const pointer = { x: 0, y: 0, on: false };
@@ -262,10 +252,11 @@ export default function LatentPrint({
       points.forEach((p, i) => {
         if (found.has(i) || Math.hypot(p.x - x, p.y - y) > LENS_R * 0.7) return;
         found.add(i);
+        el.querySelectorAll(`[data-callout="${i}"]`).forEach((c) => c.classList.add("is-found"));
         const mark = svg.querySelector<SVGGElement>(`[data-mark="${i}"]`);
         if (mark) {
           mark.classList.add("is-found");
-          if (!reduced) gsap.fromTo(mark, { scale: 1.8, transformOrigin: `${p.x}px ${p.y}px` }, { scale: 1, duration: 0.35, ease: "power3.out" });
+          if (!reduced) gsap.fromTo(mark, { scale: 1.8, svgOrigin: `${p.x} ${p.y}` }, { scale: 1, svgOrigin: `${p.x} ${p.y}`, duration: 0.35, ease: "power3.out" });
         }
       });
     };
@@ -286,7 +277,7 @@ export default function LatentPrint({
     const tick = (_t: number, dt: number) => {
       if (!visible || document.hidden) return;
       clock += dt / 1000;
-      const f = holdRef.current;
+      const f = holdRef.current ?? ownHold.current;
       const open = f === "all";
       if (open !== st.open) {
         st.open = open;
@@ -314,7 +305,7 @@ export default function LatentPrint({
         // The idle course: a slow figure over the print, about fourteen seconds
         // round, passing every marked ending.
         const sc = clock * 0.45;
-        tx = CX + 112 * Math.sin(sc * 0.9) + 18 * Math.sin(sc * 2.3);
+        tx = CX + 104 * Math.sin(sc * 0.9) + 18 * Math.sin(sc * 2.3);
         ty = CY + 128 * Math.sin(sc * 0.62 + 1.1);
         kk = 0.035;
       }
@@ -329,16 +320,40 @@ export default function LatentPrint({
       place();
     };
 
-    // Entrance: the ridges ink in from the core, then the glass opens.
-    const paths = Array.from(svg.querySelectorAll<SVGPathElement>(".lp-ridge"));
+    // Entrance: the powder takes from the core outward, the chart is drawn, then
+    // the glass opens. The print is a picture, so this is one mask growing over
+    // it, dropped as soon as it is done.
     const intro = gsap.timeline();
     if (!reduced) {
+      const m = { r: 0 };
+      const mask = () => {
+        const g = `radial-gradient(circle at 51% 46%, #000 ${m.r}%, transparent ${m.r + 26}%)`;
+        ink.style.maskImage = g;
+        ink.style.setProperty("-webkit-mask-image", g);
+      };
+      mask();
       intro
-        .fromTo(paths, { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 1.1, ease: "power2.out", stagger: { amount: 0.9 } }, 0.1)
-        .fromTo(svg.querySelectorAll(".lp-mark"), { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.3, stagger: 0.12 }, 1.1)
-        .to(st, { s: 1, duration: 0.6, ease: "back.out(1.7)", onUpdate: () => (dirty = true) }, 1.35);
-    } else {
-      gsap.set(paths, { strokeDashoffset: 0 });
+        .to(m, {
+          r: 100,
+          duration: 1.5,
+          ease: "power2.inOut",
+          onUpdate: mask,
+          onComplete: () => {
+            ink.style.maskImage = "";
+            ink.style.removeProperty("-webkit-mask-image");
+          },
+        }, 0.1)
+        .fromTo(svg.querySelectorAll(".lp-mark"), { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.3, stagger: 0.12 }, 1.05)
+        .fromTo(el.querySelectorAll(".lp-lead-bg"), { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.3, stagger: 0.12 }, 1.2)
+        .fromTo(el.querySelectorAll(".lp-lead"), { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.5, ease: "power3.out", stagger: 0.12 }, 1.15)
+        .fromTo(el.querySelectorAll(".lp-callout"), { autoAlpha: 0, x: -6 }, { autoAlpha: 1, x: 0, duration: 0.4, ease: "power3.out", stagger: 0.12, clearProps: "transform" }, 1.4)
+        .to(st, { s: 1, duration: 0.6, ease: "back.out(1.5)", onUpdate: () => (dirty = true) }, 1.3);
+    }
+
+    if (reduced) {
+      // The loupe does not travel, so nothing would ever pass over the others.
+      el.querySelectorAll("[data-mark], [data-callout]").forEach((m) => m.classList.add("is-found"));
+      points.forEach((_, i) => found.add(i));
     }
 
     size();
@@ -353,6 +368,8 @@ export default function LatentPrint({
     return () => {
       gsap.ticker.remove(tick);
       intro.kill();
+      ink.style.maskImage = "";
+      ink.style.removeProperty("-webkit-mask-image");
       window.removeEventListener("pointermove", onMove);
       document.removeEventListener("pointerleave", onLeave);
       ro.disconnect();
@@ -360,41 +377,22 @@ export default function LatentPrint({
     };
   }, [points]);
 
-  const tip = `${uid}-tip`;
-
   /** The evidence, as it is under the glass: ridges of text and the tagged
-   *  findings. Drawn twice -- magnified for the loupe, plain for the open view. */
-  const evidenceLayer = (prefix: string, backing: "rect" | "tip") => (
+   *  findings. Used twice -- magnified for the loupe, plain for the open view. */
+  const evidenceLayer = (
     <>
-      <defs>
-        <clipPath id={`${prefix}-clip`}>
-          <ellipse cx={CX} cy={CY + 8} rx={176} ry={222} />
-        </clipPath>
-        <radialGradient id={`${prefix}-glass`} cx="50%" cy="38%" r="70%">
-          <stop offset="0%" stopColor="#0d120e" />
-          <stop offset="100%" stopColor="#060807" />
-        </radialGradient>
-        {geo.map((r, i) => (
-          <path key={i} id={`${prefix}-r${i}`} d={r.d} />
+      <g>
+        {geo.map((_, i) => (
+          <use key={i} href={`#${uid}-r${i}`} className="lp-ridge-under" />
         ))}
-      </defs>
-      {backing === "rect" ? (
-        <rect width={W} height={H} fill={`url(#${prefix}-glass)`} />
-      ) : (
-        <ellipse cx={CX} cy={CY + 8} rx={184} ry={230} fill={`url(#${prefix}-glass)`} />
-      )}
-      <g clipPath={`url(#${prefix}-clip)`}>
-        {geo.map((r, i) => (
-          <path key={i} className="lp-ridge-under" d={r.d} />
-        ))}
-        {geo.map((r, i) => (
-          <text key={i} className="lp-text" dy="2.1">
-            <textPath href={`#${prefix}-r${i}`}>{texts[i]}</textPath>
+        {geo.map((_, i) => (
+          <text key={i} className="lp-text" dy="1.7">
+            <textPath href={`#${uid}-r${i}`}>{texts[i]}</textPath>
           </text>
         ))}
       </g>
       {points.map((p) => (
-        <g key={p.n} className={`lp-tag ${p.out ? "is-out" : ""}`}>
+        <g key={p.n} className={`lp-tag ${p.out ? "is-out" : ""} ${p.standing === "Needs review" ? "is-held" : ""}`}>
           <circle cx={p.x} cy={p.y} r={5.5} />
           <line x1={p.x - 4} y1={p.y - 4} x2={p.x - 9} y2={p.y - 9} />
           <rect x={p.x - 24} y={p.y - 18} width={15} height={9} rx={1} />
@@ -409,36 +407,48 @@ export default function LatentPrint({
   return (
     <div
       ref={root}
-      className="latent-print"
+      className={`latent-print ${chart ? "is-charted" : ""}`}
       role="img"
       aria-label={
         label ||
         "A fingerprint under a forensic loupe. Under the glass its ridges are lines of HTTP evidence; three ridge endings are circled as findings, and one of them is struck out after review."
       }
     >
-      {/* The print, as it looks at a glance. Static once inked. */}
-      <svg ref={base} viewBox={`0 0 ${W} ${H}`} className="lp-layer" aria-hidden="true">
+      {/* The ridge paths, once; both evidence layers refer to them. */}
+      <svg width="0" height="0" className="absolute" aria-hidden="true">
         <defs>
-          <clipPath id={tip}>
-            <ellipse cx={CX} cy={CY + 8} rx={176} ry={222} />
-          </clipPath>
-        </defs>
-        <g clipPath={`url(#${tip})`}>
           {geo.map((r, i) => (
-            <path key={i} className="lp-ridge" d={r.d} pathLength={1} strokeDasharray="1 1" style={{ strokeOpacity: 0.78 - r.k * 0.014 }} />
+            <path key={i} id={`${uid}-r${i}`} d={r.d} />
           ))}
-        </g>
+        </defs>
+      </svg>
+
+      {chart && <Scale />}
+
+      {/* The print, as it looks at a glance. */}
+      <div ref={inkEl} className="lp-layer lp-ink" aria-hidden="true">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/latent-print.webp" alt="" width={1100} height={1320} decoding="async" fetchPriority="high" draggable={false} />
+      </div>
+      <svg ref={base} viewBox={`0 0 ${W} ${H}`} className="lp-layer" aria-hidden="true">
+        {chart &&
+          points.map((p, i) => (
+            <g key={p.n} className={`lp-leader hidden xl:block ${STANDING_TONE[p.standing || ""] || ""}`} data-callout={i}>
+              <path className="lp-lead-bg" d={leader(p.x, p.y)} />
+              <path className="lp-lead" d={leader(p.x, p.y)} pathLength={1} strokeDasharray="1 1" />
+            </g>
+          ))}
         {points.map((p, i) => (
-          <g key={p.n} className={`lp-mark ${p.out ? "is-out" : ""}`} data-mark={i}>
-            <circle cx={p.x} cy={p.y} r={7.5} />
-            <text x={p.x + 11} y={p.y + 4}>{p.n}</text>
+          <g key={p.n} className={`lp-mark ${p.out ? "is-out" : ""} ${p.standing === "Needs review" ? "is-held" : ""}`} data-mark={i}>
+            <circle cx={p.x} cy={p.y} r={8.5} />
+            <text className={chart ? "xl:hidden" : undefined} x={p.x + 12} y={p.y + 3.5}>{p.n}</text>
           </g>
         ))}
       </svg>
 
       {/* Opened over the whole print: the evidence unmagnified. */}
       <svg viewBox={`0 0 ${W} ${H}`} className="lp-layer lp-open" aria-hidden="true">
-        {evidenceLayer(`${uid}-o`, "tip")}
+        {evidenceLayer}
       </svg>
 
       {/* The loupe: a round window, and behind it the magnified evidence, drawn
@@ -446,7 +456,7 @@ export default function LatentPrint({
       <div ref={lensEl} className="lp-lens" aria-hidden="true">
         <div ref={innerEl} className="lp-lens-inner">
           <svg viewBox={`0 0 ${W} ${H}`} width="100%" height="100%">
-            {evidenceLayer(`${uid}-l`, "rect")}
+            {evidenceLayer}
           </svg>
         </div>
       </div>
@@ -461,9 +471,29 @@ export default function LatentPrint({
             const r1 = r0 + (long ? 6 : 3);
             return <line key={i} x1={r0 * Math.cos(t)} y1={r0 * Math.sin(t)} x2={r1 * Math.cos(t)} y2={r1 * Math.sin(t)} />;
           })}
-          <text x={LENS_R * 0.72} y={-LENS_R * 0.78} className="lp-mag">×{MAG}</text>
         </svg>
       </div>
+
+      {chart && (
+        <ul className="lp-callouts">
+          {points.map((p, i) => (
+            <li
+              key={p.n}
+              className={`lp-callout ${STANDING_TONE[p.standing || ""] || "text-muted"}`}
+              data-callout={i}
+              style={{ "--y": `${(p.y / H) * 100}%` } as CSSProperties}
+              onMouseEnter={() => (ownHold.current = i)}
+              onMouseLeave={() => (ownHold.current = null)}
+            >
+              <span className="exhibit">{p.n}</span>
+              <span className="grid gap-1.5 min-w-0">
+                <span className={`text-[13.5px] leading-tight font-medium text-text ${p.out ? "line-through decoration-danger/70" : ""}`}>{p.title}</span>
+                <span className="verdict-stamp">{p.standing}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

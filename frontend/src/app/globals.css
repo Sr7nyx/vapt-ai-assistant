@@ -786,6 +786,11 @@ html[data-motion="reduced"] .reading-zone::after { animation: none; display: non
   /* Opened over the whole print: a cross-fade, not a growing window. */
   .lp-open { opacity: 0; transition: opacity 320ms var(--ease-out); pointer-events: none; }
   .latent-print.is-open .lp-open { opacity: 1; }
+  /* Charted, the margin already names each finding. */
+  .is-charted .lp-open .lp-tag { display: none; }
+  .lp-ink { transition: opacity 320ms var(--ease-out); pointer-events: none; }
+  .lp-ink img { @apply block w-full h-full; opacity: 0.86; }
+  .latent-print.is-open .lp-ink { opacity: 0.07; }
   .lp-lens {
     @apply absolute left-0 top-0 rounded-full overflow-hidden pointer-events-none;
     will-change: transform;
@@ -795,6 +800,7 @@ html[data-motion="reduced"] .reading-zone::after { animation: none; display: non
        repaints what it shows. */
     contain: strict;
     isolation: isolate;
+    background: radial-gradient(circle at 50% 38%, #101610 0%, #060807 78%);
   }
   .lp-lens-inner { @apply absolute left-0 top-0; will-change: transform; }
   .lp-ring {
@@ -805,33 +811,56 @@ html[data-motion="reduced"] .reading-zone::after { animation: none; display: non
   }
   .lp-ring svg { overflow: visible; }
   .latent-print.is-open .lp-lens, .latent-print.is-open .lp-ring { opacity: 0; }
-  .lp-ridge { fill: none; stroke: #e9e6dc; stroke-width: 1.55; stroke-linecap: round; }
-  .lp-ridge-under { fill: none; stroke: rgb(var(--phosphor)); stroke-opacity: 0.14; stroke-width: 3.2; stroke-linecap: round; }
+  .lp-ridge-under { fill: none; stroke: rgb(var(--phosphor)); stroke-opacity: 0.13; stroke-width: 4.4; stroke-linecap: round; }
   .lp-text {
     font-family: "JetBrains Mono Variable", ui-monospace, monospace;
-    font-size: 4.6px;
+    font-size: 4.7px;
     fill: rgb(var(--phosphor));
-    fill-opacity: 0.92;
+    fill-opacity: 1;
+    font-weight: 500;
     letter-spacing: 0.02em;
   }
-  .lp-mark circle { fill: none; stroke: #e9e6dc; stroke-opacity: 0.55; stroke-width: 1.1; vector-effect: non-scaling-stroke; }
-  .lp-mark text { font-size: 8px; font-weight: 700; fill: #e9e6dc; fill-opacity: 0; font-stretch: 78%; transition: fill-opacity 300ms; }
-  .lp-mark.is-found circle { stroke: rgb(var(--phosphor)); stroke-opacity: 1; stroke-width: 1.4; }
-  .lp-mark.is-found text { fill-opacity: 0.9; }
+  /* A dark ground inside the ring keeps the ending legible against the powder. */
+  .lp-mark circle { fill: #0b0d0c; fill-opacity: 0.55; stroke: #e9e6dc; stroke-width: 1.4; vector-effect: non-scaling-stroke; transition: stroke 300ms; }
+  .lp-mark text { font-size: 10px; font-weight: 700; fill: #e9e6dc; font-stretch: 78%; paint-order: stroke; stroke: #0b0d0c; stroke-width: 4px; }
+  .lp-mark.is-found circle { stroke: rgb(var(--phosphor)); stroke-width: 2; }
+  .lp-mark.is-held.is-found circle { stroke: #ebbd4a; }
   .lp-mark.is-out.is-found circle { stroke: #f2565c; }
   .lp-mark.is-out.is-found text { fill: #f2565c; }
+  /* The chart: a leader from each finding to its label in the margin. */
+  .lp-lead, .lp-lead-bg { fill: none; }
+  .lp-lead { stroke: #e9e6dc; stroke-width: 0.85; transition: stroke 300ms; }
+  .lp-lead-bg { stroke: #0b0d0c; stroke-opacity: 0.75; stroke-width: 3.4; }
+  .lp-leader.is-found .lp-lead { stroke: currentColor; }
+  .lp-callouts { @apply grid gap-y-4 absolute left-0 right-0 top-full pt-10; }
+  .lp-callout { @apply flex items-start gap-3; }
+  @media (min-width: 1280px) {
+    .lp-callouts { @apply block left-full right-auto top-0 h-full w-[200px] pt-0; }
+    /* The tag's middle sits on the leader. */
+    .lp-callout { @apply absolute left-[18px] right-0; top: calc(var(--y) - 11px); }
+  }
+  .lp-scale path, .lp-scale line { fill: none; stroke: #e9e6dc; stroke-opacity: 0.32; stroke-width: 1; vector-effect: non-scaling-stroke; }
+  .lp-scale text { font-size: 8.5px; fill: #939b94; font-variant-numeric: tabular-nums; }
   .lp-tag circle { fill: none; stroke: #c6ff34; stroke-width: 0.9; }
   .lp-tag line { stroke: #e9e6dc; stroke-width: 0.5; }
   .lp-tag rect { fill: #e9e6dc; }
   .lp-tag-n { font-size: 6px; font-weight: 800; fill: #141614; text-anchor: middle; font-stretch: 75%; }
   .lp-tag-t { font-size: 4.9px; font-weight: 600; fill: #e4e8e2; text-anchor: middle; paint-order: stroke; stroke: #060807; stroke-width: 2.4px; }
+  .lp-tag.is-held circle { stroke: #ebbd4a; }
   .lp-tag.is-out circle { stroke: #f2565c; }
   .lp-tag.is-out .lp-tag-t { fill: #f2565c; }
   .lp-strike { stroke: #f2565c !important; stroke-width: 0.7 !important; }
   .lp-ring circle { fill: none; stroke: #e9e6dc; stroke-width: 1.2; vector-effect: non-scaling-stroke; }
   .lp-ring .lp-rim { stroke-opacity: 0.35; stroke-width: 1; }
+  /* Glass: a lit upper edge, and the shadow it throws on the print. */
+  .lp-ring::before {
+    content: "";
+    @apply absolute rounded-full;
+    inset: 15%;
+    background: radial-gradient(circle at 32% 18%, rgba(233, 230, 220, 0.09), transparent 40%);
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.75), 0 0 0 7px rgba(11, 13, 12, 0.6), inset 0 0 14px rgba(0, 0, 0, 0.45);
+  }
   .lp-ring line { stroke: #e9e6dc; stroke-opacity: 0.5; stroke-width: 0.8; vector-effect: non-scaling-stroke; }
-  .lp-mag { font-size: 8px; font-weight: 600; fill: #e9e6dc; fill-opacity: 0.8; font-stretch: 85%; }
 
 
 

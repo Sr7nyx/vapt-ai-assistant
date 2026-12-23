@@ -3,7 +3,7 @@ import { useState } from "react";
 import { signIn } from "next-auth/react";
 import LatentField from "./LatentField";
 import LatentPrint, { PrintFocus } from "./LatentPrint";
-import { GithubButton, SourceFooter } from "./SourceLinks";
+import { EVAL_URL, GithubButton, SourceFooter } from "./SourceLinks";
 import { markSignInStarted } from "@/lib/handoff";
 
 /**
@@ -16,14 +16,14 @@ import { markSignInStarted } from "@/lib/handoff";
  * the visual are one statement.
  */
 
-const PIPELINE = ["INGEST", "PARSE", "VERIFY", "CHALLENGE", "VERDICT", "REPORT"];
+const PIPELINE = ["Ingest", "Parse", "Verify", "Challenge", "Verdict", "Report"];
 
-/** Which pipeline steps a hovered capability covers. REPORT covers two, because
+/** Which pipeline steps a hovered capability covers. Report covers two, because
  *  the verdict is what the report is built from. */
 const FOCUS_STEPS: Record<string, string[]> = {
-  verify: ["PARSE", "VERIFY"],
-  challenge: ["CHALLENGE"],
-  report: ["VERDICT", "REPORT"],
+  verify: ["Parse", "Verify"],
+  challenge: ["Challenge"],
+  report: ["Verdict", "Report"],
 };
 
 /** Short enough to read in the time a visitor actually gives a landing page. */
@@ -56,14 +56,21 @@ export default function SignInGate() {
 
   return (
     <div className="relative min-h-screen w-full overflow-hidden">
-      <LatentField />
+      {/* The room stays behind the print: faint, and dark where the print and the
+          words are, so there is one set of ridges to look at. */}
+      <div className="absolute inset-0 opacity-60">
+        <LatentField />
+      </div>
       <div
         className="pointer-events-none absolute inset-0"
-        style={{ background: "radial-gradient(1500px 900px at 64% 24%, transparent, rgba(11,13,12,0.95))" }}
+        style={{
+          background:
+            "radial-gradient(620px 560px at 66% 44%, #0b0d0c 35%, transparent), linear-gradient(90deg, rgba(11,13,12,0.9), rgba(11,13,12,0.35) 55%, rgba(11,13,12,0.55))",
+        }}
       />
 
-      <div className="relative z-10 min-h-screen flex flex-col px-6 lg:px-10">
-        <header className="flex items-center justify-between gap-6 h-16 shrink-0 border-b border-border/50">
+      <div className="relative z-10 min-h-screen flex flex-col w-full max-w-[1440px] mx-auto px-6 lg:px-10">
+        <header className="flex items-center justify-between gap-6 h-16 shrink-0">
           {/* The old eyebrow's words now say what the product is, beside its name. */}
           <div className="flex items-baseline gap-3 min-w-0">
             <span className="text-[16px] font-bold tracking-[-0.01em]" translate="no">
@@ -74,48 +81,25 @@ export default function SignInGate() {
           <SourceFooter className="hidden sm:flex" />
         </header>
 
-        <div className="flex-1 flex items-center py-8">
-          <div className="w-full max-w-6xl mx-auto grid lg:grid-cols-[minmax(0,1fr)_auto] gap-x-12 gap-y-10 items-center">
+        <div className="flex-1 flex items-center py-8 lg:py-6">
+          <div className="w-full grid lg:grid-cols-[minmax(0,1fr)_auto] gap-x-12 gap-y-14 items-center">
             <div className="min-w-0">
+              {/* The assumption recedes, the condition stands. The accent is kept for
+                  what is live: the way in, and what the loupe finds. */}
               <h1
-                className="float-in text-[40px] sm:text-[56px] xl:text-[64px] leading-[1.0] font-bold tracking-[-0.035em] mb-6 max-w-[15ch]"
+                className="float-in text-[40px] sm:text-[56px] xl:text-[68px] leading-[0.98] font-bold tracking-[-0.038em] mb-7 max-w-[13ch] text-balance"
                 style={{ animationDelay: "40ms", fontStretch: "108%" }}
               >
-                The model is assumed{" "}
-                <span className="text-accent">wrong until the evidence says otherwise.</span>
+                <span className="text-text/45">The model is assumed wrong</span> until the evidence says otherwise.
               </h1>
 
               <p
-                className="float-in text-[17px] text-muted leading-relaxed mb-6 max-w-[52ch]"
+                className="float-in text-[17px] text-muted leading-relaxed mb-8 max-w-[48ch]"
                 style={{ animationDelay: "100ms" }}
               >
                 An engagement workspace that takes raw evidence and scanner output through triage to
                 a client-ready report. The models draft; deterministic checks decide.
               </p>
-
-              {/* The pipeline in one line, directly under the claim: it says what the
-                  product does faster than a paragraph can. */}
-              <div
-                className="float-in flex flex-wrap items-center gap-x-2 gap-y-2 mb-8"
-                style={{ animationDelay: "160ms" }}
-              >
-                {PIPELINE.map((step, i) => (
-                  <span key={step} className="flex items-center gap-2">
-                    <span
-                      className={`text-[12px] font-semibold uppercase tracking-[0.08em] transition-colors duration-200 ${
-                        focus && FOCUS_STEPS[focus]?.includes(step)
-                          ? "text-highlight"
-                          : focus
-                          ? "text-muted/40"
-                          : "text-muted"
-                      }`}
-                    >
-                      {step}
-                    </span>
-                    {i < PIPELINE.length - 1 && <span className="text-muted/40" aria-hidden="true">&rarr;</span>}
-                  </span>
-                ))}
-              </div>
 
               <div
                 className="float-in flex flex-col sm:flex-row gap-2.5 max-w-lg"
@@ -141,7 +125,7 @@ export default function SignInGate() {
                 </button>
                 {/* flex: the link stretches to the button's height. */}
                 <div className="sm:w-56 flex h-11">
-                  <GithubButton full label="View evaluation" />
+                  <GithubButton full label="View evaluation" href={EVAL_URL} />
                 </div>
               </div>
 
@@ -160,9 +144,13 @@ export default function SignInGate() {
               <SourceFooter className="sm:hidden mt-4" />
             </div>
 
-            <div className="float-in w-full max-w-[420px] mx-auto lg:mx-0 lg:w-[420px]" style={{ animationDelay: "110ms" }}>
-              <LatentPrint focus={focus} />
-              <p className="mt-2 text-[12px] text-muted text-center lg:text-left">
+            {/* Sized by the window's height as well as its width, so the whole print
+                is on screen beside the claim. */}
+            <div className="mx-auto lg:mx-0 w-full max-w-[400px] lg:w-[min(500px,38vw,calc((100vh-345px)*0.84))] lg:max-w-none lg:min-w-[340px] xl:mr-[212px]">
+              <LatentPrint focus={focus} chart />
+              {/* Below the wide layout the chart's labels sit under the print. */}
+              <div className="h-[186px] xl:hidden" aria-hidden="true" />
+              <p className="mt-6 text-[12.5px] text-muted lg:pl-[3.5%]">
                 Every ridge is a line of evidence. <span className="hidden md:inline">Move the loupe over the print.</span>
                 <span className="text-muted/60"> Synthetic.</span>
               </p>
@@ -170,14 +158,36 @@ export default function SignInGate() {
           </div>
         </div>
 
-        {/* Hovering or focusing a capability carries the loupe to it, so the words
-            below and the print above are one statement. */}
-        <div className="shrink-0 border-t border-border/50 py-7">
-          <div className="w-full max-w-6xl mx-auto grid md:grid-cols-3 gap-x-12 gap-y-7">
+        {/* The chain a finding passes through, on the rule that divides the page:
+            the same diamonds and line as the bar inside the app. Hovering or
+            focusing a capability lights its steps and carries the loupe to the
+            finding it concerns, so words, chain and print are one statement. */}
+        <div className="shrink-0 pb-9">
+          <ol className="grid grid-cols-3 md:grid-cols-6 gap-y-3 mb-6" aria-label="What a finding passes through">
+            {PIPELINE.map((step, i) => {
+              const on = !!focus && FOCUS_STEPS[focus]?.includes(step);
+              return (
+                <li key={step} className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    className={`h-[7px] w-[7px] shrink-0 rotate-45 border transition-colors duration-200 ${
+                      on ? "bg-accent border-accent" : "border-muted/70"
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span className={`text-[13px] font-medium transition-colors duration-200 ${on ? "text-text" : "text-muted"}`}>{step}</span>
+                  <span
+                    className={`h-px flex-1 mr-2.5 transition-colors duration-200 ${on ? "bg-accent/60" : "bg-border"} ${i === PIPELINE.length - 1 ? "md:mr-0" : ""}`}
+                    aria-hidden="true"
+                  />
+                </li>
+              );
+            })}
+          </ol>
+          <div className="grid md:grid-cols-3 gap-y-7">
             {CAPABILITIES.map((c, i) => (
               <div
                 key={c.key}
-                className="float-in cursor-default rounded focus-visible:outline-offset-4"
+                className="float-in cursor-default rounded focus-visible:outline-offset-4 md:pr-10"
                 style={{ animationDelay: `${300 + i * 70}ms` }}
                 tabIndex={0}
                 onMouseEnter={() => setFocus(c.key)}
@@ -188,7 +198,7 @@ export default function SignInGate() {
                 {/* The stage name leads the heading itself rather than sitting above
                     it as a kicker: one line, read in one pass. */}
                 <h2 className="text-[15px] font-semibold mb-1.5">
-                  <span className={`transition-colors duration-200 ${focus === c.key ? "text-highlight" : "text-accent"}`}>
+                  <span className={`transition-colors duration-200 ${focus === c.key ? "text-accent" : "text-muted"}`}>
                     {c.label}.
                   </span>{" "}
                   {c.title}

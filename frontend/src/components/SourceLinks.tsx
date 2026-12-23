@@ -41,10 +41,12 @@ export function GithubButton({
   label = "View source",
   full = false,
   tone = "muted",
+  href = REPO_URL,
 }: {
   label?: string;
   full?: boolean;
   tone?: "muted" | "accent";
+  href?: string;
 }) {
   const colour =
     tone === "accent"
@@ -52,8 +54,8 @@ export function GithubButton({
       : "border-border bg-surface/60 text-text hover:border-[#3a423c] hover:bg-raised";
   return (
     <External
-      href={REPO_URL}
-      label="View the source code on GitHub"
+      href={href}
+      label={`${label} on GitHub`}
       className={`inline-flex items-center justify-center gap-2 rounded border px-4 py-2 text-[14px] font-medium transition-colors duration-150 ${colour} ${
         full ? "w-full" : ""
       }`}
