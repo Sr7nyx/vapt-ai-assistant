@@ -23,8 +23,8 @@ import GEOMETRY from "@/lib/print-ridges.json";
  *    seen without a mouse and on touch screens; it rests while offscreen;
  *  - pointer: over the print the loupe follows the pointer with a little lag, the
  *    weight of glass;
- *  - focus (a capability hovered below): Verify and Challenge carry the loupe to
- *    their finding and hold it; Report opens it over the whole print.
+ *  - hold: choosing a finding carries the loupe to it; "all" opens the glass over
+ *    the whole print.
  * Reduced motion: no entrance and no drift; the loupe rests on the first finding
  * and moves only where the pointer puts it.
  *
@@ -47,7 +47,6 @@ import GEOMETRY from "@/lib/print-ridges.json";
  * unmagnified layer rather than growing the window.
  */
 
-export type PrintFocus = "verify" | "challenge" | "report" | null;
 /** A circled ridge ending: one finding. */
 // The glass shows about 25 characters of a label at that depth; a longer
 // finding title is cut at a word so it reads whole inside the rim.
@@ -81,7 +80,8 @@ const EVIDENCE = [
   "HTTP/1.1 200 OK",
   "Server: nginx/1.18.0",
   "Content-Type: application/json",
-  "Set-Cookie: sid=9f2c41e7; Path=/",
+  "Set-Cookie: lang=en; Path=/",
+  "Content-Security-Policy: default-src 'self'",
   "Cache-Control: no-store",
   '{"id":4182,"role":"member","org":7}',
   "GET /api/orders?page=2 HTTP/1.1",
@@ -102,7 +102,6 @@ const DEFAULT_MARKS: PrintMark[] = [
   { n: "02", title: "Cookie lacks HttpOnly", standing: "Needs review" },
   { n: "03", title: "CSP missing", out: true, standing: "False positive" },
 ];
-const FOCUS_TO: Record<Exclude<PrintFocus, null>, number | "all"> = { verify: 0, challenge: 2, report: "all" };
 
 type Ridge = { d: string; len: number };
 const RIDGES: Ridge[] = GEOMETRY.d.map((d, i) => ({ d, len: GEOMETRY.len[i] }));
@@ -159,15 +158,15 @@ function Scale() {
 }
 
 export default function LatentPrint({
-  focus = null,
-  hold,
+  hold = null,
   marks = DEFAULT_MARKS,
   evidence = EVIDENCE,
   label,
   chart = false,
+  selected,
+  onSelect,
 }: {
-  focus?: PrintFocus;
-  /** Overrides focus: hold the loupe on mark i, or open it over the whole print. */
+  /** Hold the loupe on mark i, or open it over the whole print. */
   hold?: PrintHold;
   marks?: PrintMark[];
   /** Lines set along the ridges. */
@@ -175,6 +174,9 @@ export default function LatentPrint({
   label?: string;
   /** Chart the findings: leader lines, margin labels and a photographic scale. */
   chart?: boolean;
+  /** Charted only: the finding being followed, and choosing another. */
+  selected?: number;
+  onSelect?: (i: number) => void;
 }) {
   const geo = RIDGES;
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
@@ -186,7 +188,7 @@ export default function LatentPrint({
   const innerEl = useRef<HTMLDivElement>(null);
   const ringEl = useRef<HTMLDivElement>(null);
   const holdRef = useRef<PrintHold>(null);
-  holdRef.current = hold !== undefined ? hold : focus ? FOCUS_TO[focus] : null;
+  holdRef.current = hold;
   const marksKey = marks.map((m) => `${m.n}|${m.title}|${m.out ? 1 : 0}`).join(";");
   const lines = evidence.length ? evidence : EVIDENCE;
   const linesKey = lines.join("\n");
@@ -350,6 +352,10 @@ export default function LatentPrint({
         .to(st, { s: 1, duration: 0.6, ease: "back.out(1.5)", onUpdate: () => (dirty = true) }, 1.3);
     }
 
+    // GSAP slows its clock when frames arrive late, so on a machine that cannot
+    // keep up the print would sit half revealed. Past this it is simply shown.
+    const cap = setTimeout(() => intro.progress(1), 4000);
+
     if (reduced) {
       // The loupe does not travel, so nothing would ever pass over the others.
       el.querySelectorAll("[data-mark], [data-callout]").forEach((m) => m.classList.add("is-found"));
@@ -367,6 +373,7 @@ export default function LatentPrint({
     io.observe(el);
     return () => {
       gsap.ticker.remove(tick);
+      clearTimeout(cap);
       intro.kill();
       ink.style.maskImage = "";
       ink.style.removeProperty("-webkit-mask-image");
@@ -477,19 +484,21 @@ export default function LatentPrint({
       {chart && (
         <ul className="lp-callouts">
           {points.map((p, i) => (
-            <li
-              key={p.n}
-              className={`lp-callout ${STANDING_TONE[p.standing || ""] || "text-muted"}`}
-              data-callout={i}
-              style={{ "--y": `${(p.y / H) * 100}%` } as CSSProperties}
-              onMouseEnter={() => (ownHold.current = i)}
-              onMouseLeave={() => (ownHold.current = null)}
-            >
-              <span className="exhibit">{p.n}</span>
-              <span className="grid gap-1.5 min-w-0">
-                <span className={`text-[13.5px] leading-tight font-medium text-text ${p.out ? "line-through decoration-danger/70" : ""}`}>{p.title}</span>
-                <span className="verdict-stamp">{p.standing}</span>
-              </span>
+            <li key={p.n} className="lp-callout" data-callout={i} style={{ "--y": `${(p.y / H) * 100}%` } as CSSProperties}>
+              <button
+                type="button"
+                className={`lp-callout-btn ${STANDING_TONE[p.standing || ""] || "text-muted"} ${selected === i ? "is-on" : ""}`}
+                aria-pressed={selected === i}
+                onClick={() => onSelect?.(i)}
+                onMouseEnter={() => (ownHold.current = i)}
+                onMouseLeave={() => (ownHold.current = null)}
+              >
+                <span className="exhibit">{p.n}</span>
+                <span className="grid gap-1.5 min-w-0">
+                  <span className={`text-[13.5px] leading-tight font-medium text-text ${p.out ? "line-through decoration-danger/70" : ""}`}>{p.title}</span>
+                  <span className="verdict-stamp">{p.standing}</span>
+                </span>
+              </button>
             </li>
           ))}
         </ul>

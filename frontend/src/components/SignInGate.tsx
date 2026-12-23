@@ -1,58 +1,51 @@
 "use client";
-import { useState } from "react";
+import { CSSProperties, useEffect, useRef, useState } from "react";
 import { signIn } from "next-auth/react";
 import LatentField from "./LatentField";
-import LatentPrint, { PrintFocus } from "./LatentPrint";
+import LatentPrint, { PrintHold } from "./LatentPrint";
 import { EVAL_URL, GithubButton, SourceFooter } from "./SourceLinks";
 import { markSignInStarted } from "@/lib/handoff";
+import { CASES, STEPS, SignInCase } from "@/lib/signinCases";
 
 /**
  * Sign-in.
  *
  * One signature: the latent print (LatentPrint.tsx) -- a fingerprint whose
  * ridges, under a forensic loupe, turn out to be lines of evidence. The latent
- * ridge field behind it is the room, not a second visual. Hovering or focusing a
- * capability below carries the loupe to the finding it concerns, so the copy and
- * the visual are one statement.
+ * ridge field behind it is the room, not a second visual.
+ *
+ * Below it the page shows the product rather than describing it: one finding,
+ * followed through the six steps it would pass in the app. The visitor picks which
+ * of the three to follow, on the print or under it; the default is the one the
+ * scanner got wrong, because that is the headline happening.
  */
 
-const PIPELINE = ["Ingest", "Parse", "Verify", "Challenge", "Verdict", "Report"];
-
-/** Which pipeline steps a hovered capability covers. Report covers two, because
- *  the verdict is what the report is built from. */
-const FOCUS_STEPS: Record<string, string[]> = {
-  verify: ["Parse", "Verify"],
-  challenge: ["Challenge"],
-  report: ["Verdict", "Report"],
+const TONE: Record<SignInCase["standing"], { text: string; node: string }> = {
+  Confirmed: { text: "text-accent", node: "bg-accent border-accent" },
+  "Needs review": { text: "text-warn", node: "bg-warn border-warn" },
+  "False positive": { text: "text-danger", node: "bg-danger border-danger" },
 };
-
-/** Short enough to read in the time a visitor actually gives a landing page. */
-const CAPABILITIES: { key: Exclude<PrintFocus, null>; label: string; title: string; body: string }[] = [
-  {
-    key: "verify",
-    label: "Verify",
-    title: "Claims are checked in code",
-    body:
-      "Evidence is parsed into HTTP exchanges and each finding is bound to the one it concerns. Twenty-two deterministic checks settle it from that exchange.",
-  },
-  {
-    key: "challenge",
-    label: "Challenge",
-    title: "A reviewer has to earn its say",
-    body:
-      "A model judges only what code cannot settle, after passing known-answer checks, and must cite the evidence lines it relies on. Ambiguous findings are held rather than forced.",
-  },
-  {
-    key: "report",
-    label: "Report",
-    title: "Nothing ships unexamined",
-    body:
-      "Exports run a pre-flight naming what should not reach a client: contradicted claims, unadjudicated findings, missing scores.",
-  },
-];
+const MARKS = CASES.map(({ n, title, standing, out }) => ({ n, title, standing, out }));
+/** How long a chosen finding keeps the loupe before it is the visitor's again. */
+const HOLD_MS = 5000;
 
 export default function SignInGate() {
-  const [focus, setFocus] = useState<PrintFocus>(null);
+  const [at, setAt] = useState(2);
+  const [hold, setHold] = useState<PrintHold>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+  const current = CASES[at];
+  const tone = TONE[current.standing];
+
+  const holdFor = (h: PrintHold, ms?: number) => {
+    clearTimeout(timer.current);
+    setHold(h);
+    if (ms) timer.current = setTimeout(() => setHold(null), ms);
+  };
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const follow = (i: number) => {
+    setAt(i);
+    holdFor(i, HOLD_MS);
+  };
 
   return (
     <div className="relative min-h-screen w-full overflow-hidden">
@@ -87,18 +80,18 @@ export default function SignInGate() {
               {/* The assumption recedes, the condition stands. The accent is kept for
                   what is live: the way in, and what the loupe finds. */}
               <h1
-                className="float-in text-[40px] sm:text-[56px] xl:text-[68px] leading-[0.98] font-bold tracking-[-0.038em] mb-7 max-w-[13ch] text-balance"
+                className="float-in text-[40px] sm:text-[56px] xl:text-[68px] [@media(min-width:1024px)_and_(max-height:800px)]:text-[54px] leading-[0.98] font-bold tracking-[-0.038em] mb-7 max-w-[13ch] text-balance"
                 style={{ animationDelay: "40ms", fontStretch: "108%" }}
               >
                 <span className="text-text/45">The model is assumed wrong</span> until the evidence says otherwise.
               </h1>
 
               <p
-                className="float-in text-[17px] text-muted leading-relaxed mb-8 max-w-[48ch]"
+                className="float-in text-[17px] text-muted leading-relaxed mb-8 max-w-[50ch]"
                 style={{ animationDelay: "100ms" }}
               >
-                An engagement workspace that takes raw evidence and scanner output through triage to
-                a client-ready report. The models draft; deterministic checks decide.
+                Bring in a scan or raw HTTP evidence. AI drafts the findings, and code checks each one
+                against the request and response it came from. What can&rsquo;t be settled waits for you.
               </p>
 
               <div
@@ -124,8 +117,8 @@ export default function SignInGate() {
                   Sign in with Google
                 </button>
                 {/* flex: the link stretches to the button's height. */}
-                <div className="sm:w-56 flex h-11">
-                  <GithubButton full label="View evaluation" href={EVAL_URL} />
+                <div className="sm:w-60 flex h-11">
+                  <GithubButton full label="See how it&rsquo;s tested" href={EVAL_URL} />
                 </div>
               </div>
 
@@ -134,11 +127,9 @@ export default function SignInGate() {
                 style={{ animationDelay: "160ms" }}
               >
                 <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true" />
-                <span>Demo environment</span>
+                <span>Demo: please don&rsquo;t upload client data</span>
                 <span className="text-muted/40" aria-hidden="true">&middot;</span>
-                <span>Synthetic data only</span>
-                <span className="text-muted/40" aria-hidden="true">&middot;</span>
-                <span>MIT licensed</span>
+                <span>Open source</span>
               </p>
               {/* On a phone the header has room for the name only. */}
               <SourceFooter className="sm:hidden mt-4" />
@@ -146,68 +137,86 @@ export default function SignInGate() {
 
             {/* Sized by the window's height as well as its width, so the whole print
                 is on screen beside the claim. */}
-            <div className="mx-auto lg:mx-0 w-full max-w-[400px] lg:w-[min(500px,38vw,calc((100vh-345px)*0.84))] lg:max-w-none lg:min-w-[340px] xl:mr-[212px]">
-              <LatentPrint focus={focus} chart />
+            <div className="mx-auto lg:mx-0 w-full max-w-[400px] lg:w-[min(500px,38vw,calc((100vh-352px)*0.84))] lg:max-w-none lg:min-w-[300px] xl:mr-[212px]">
+              {/* A click or tap turns the whole print into its evidence and back: on a
+                  touch screen it is the only way to see it. */}
+              <div onClick={(e) => !(e.target as HTMLElement).closest("button") && holdFor(hold === "all" ? null : "all")}>
+                <LatentPrint
+                  hold={hold}
+                  chart
+                  marks={MARKS}
+                  selected={at}
+                  onSelect={follow}
+                />
+              </div>
               {/* Below the wide layout the chart's labels sit under the print. */}
               <div className="h-[186px] xl:hidden" aria-hidden="true" />
-              <p className="mt-6 text-[12.5px] text-muted lg:pl-[3.5%]">
-                Every ridge is a line of evidence. <span className="hidden md:inline">Move the loupe over the print.</span>
-                <span className="text-muted/60"> Synthetic.</span>
+              <p className="lg:whitespace-nowrap mt-6 text-[12.5px] text-muted lg:pl-[3.5%]">
+                Every ridge is a line of evidence. {hold === "all" ? "Click again to close." : "Click to see them all."}
               </p>
             </div>
           </div>
         </div>
 
-        {/* The chain a finding passes through, on the rule that divides the page:
-            the same diamonds and line as the bar inside the app. Hovering or
-            focusing a capability lights its steps and carries the loupe to the
-            finding it concerns, so words, chain and print are one statement. */}
-        <div className="shrink-0 pb-9">
-          <ol className="grid grid-cols-3 md:grid-cols-6 gap-y-3 mb-6" aria-label="What a finding passes through">
-            {PIPELINE.map((step, i) => {
-              const on = !!focus && FOCUS_STEPS[focus]?.includes(step);
+        {/* One finding, followed. The six steps are the page's dividing rule, in the
+            diamonds and line of the bar inside the app, and what is written under
+            each is what happened to this finding there. */}
+        <section className="shrink-0 pb-8 [@media(min-width:1024px)_and_(max-height:800px)]:pb-5" aria-label="Follow a finding from scan to report">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-3 mb-5">
+            <div className="flex gap-1.5" role="group" aria-label="Choose a finding">
+              {CASES.map((c, i) => (
+                <button
+                  key={c.n}
+                  type="button"
+                  aria-pressed={i === at}
+                  aria-label={`Follow finding ${c.n}: ${c.title}`}
+                  onClick={() => follow(i)}
+                  className={`exhibit transition-colors duration-150 ${i === at ? "" : "exhibit-quiet hover:text-text hover:border-muted"}`}
+                >
+                  {c.n}
+                </button>
+              ))}
+            </div>
+            <h2 key={at} className="case-body text-[17px] font-semibold tracking-[-0.01em]" style={{ "--i": 0 } as CSSProperties} aria-live="polite">
+              {current.line}
+            </h2>
+            <code
+              key={`${at}-proof`}
+              className="case-body max-w-full truncate font-mono text-[12.5px] text-muted border-l-2 border-border pl-3 xl:ml-auto"
+              style={{ "--i": 2 } as CSSProperties}
+              translate="no"
+            >
+              {current.proof}
+            </code>
+          </div>
+          <ol className="md:grid md:grid-cols-6">
+            {STEPS.map((step, i) => {
+              const skip = current.skipped?.includes(step);
+              const verdict = step === "Verdict";
               return (
-                <li key={step} className="flex items-center gap-2.5 min-w-0">
-                  <span
-                    className={`h-[7px] w-[7px] shrink-0 rotate-45 border transition-colors duration-200 ${
-                      on ? "bg-accent border-accent" : "border-muted/70"
-                    }`}
-                    aria-hidden="true"
-                  />
-                  <span className={`text-[13px] font-medium transition-colors duration-200 ${on ? "text-text" : "text-muted"}`}>{step}</span>
-                  <span
-                    className={`h-px flex-1 mr-2.5 transition-colors duration-200 ${on ? "bg-accent/60" : "bg-border"} ${i === PIPELINE.length - 1 ? "md:mr-0" : ""}`}
-                    aria-hidden="true"
-                  />
+                <li
+                  key={step}
+                  className="case-step"
+                  style={{ "--from": `${step.length * 7.4 + 30}px` } as CSSProperties}
+                  onMouseEnter={step === "Report" ? () => holdFor("all") : undefined}
+                  onMouseLeave={step === "Report" ? () => holdFor(null) : undefined}
+                >
+                  <div className="flex items-center gap-2.5 h-[19px]">
+                    <span
+                      className={`case-node transition-colors duration-300 ${skip ? "border-muted/60 bg-bg" : verdict ? tone.node : "border-bone bg-bone"}`}
+                      aria-hidden="true"
+                    />
+                    <span className={`text-[13px] font-medium ${skip ? "text-muted" : "text-text"}`}>{step}</span>
+                  </div>
+                  <p key={at} className="case-body mt-2 text-[13px] leading-[1.5] text-muted" style={{ "--i": i + 1 } as CSSProperties}>
+                    {verdict && <span className={`font-medium ${tone.text}`}>{current.standing}. </span>}
+                    {current.steps[step]}
+                  </p>
                 </li>
               );
             })}
           </ol>
-          <div className="grid md:grid-cols-3 gap-y-7">
-            {CAPABILITIES.map((c, i) => (
-              <div
-                key={c.key}
-                className="float-in cursor-default rounded focus-visible:outline-offset-4 md:pr-10"
-                style={{ animationDelay: `${300 + i * 70}ms` }}
-                tabIndex={0}
-                onMouseEnter={() => setFocus(c.key)}
-                onMouseLeave={() => setFocus(null)}
-                onFocus={() => setFocus(c.key)}
-                onBlur={() => setFocus(null)}
-              >
-                {/* The stage name leads the heading itself rather than sitting above
-                    it as a kicker: one line, read in one pass. */}
-                <h2 className="text-[15px] font-semibold mb-1.5">
-                  <span className={`transition-colors duration-200 ${focus === c.key ? "text-accent" : "text-muted"}`}>
-                    {c.label}.
-                  </span>{" "}
-                  {c.title}
-                </h2>
-                <p className="text-[13px] text-muted leading-relaxed max-w-[46ch]">{c.body}</p>
-              </div>
-            ))}
-          </div>
-        </div>
+        </section>
       </div>
     </div>
   );

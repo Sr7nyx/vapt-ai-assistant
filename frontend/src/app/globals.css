@@ -833,7 +833,12 @@ html[data-motion="reduced"] .reading-zone::after { animation: none; display: non
   .lp-lead-bg { stroke: #0b0d0c; stroke-opacity: 0.75; stroke-width: 3.4; }
   .lp-leader.is-found .lp-lead { stroke: currentColor; }
   .lp-callouts { @apply grid gap-y-4 absolute left-0 right-0 top-full pt-10; }
-  .lp-callout { @apply flex items-start gap-3; }
+  .lp-callout-btn {
+    @apply flex items-start gap-3 text-left w-full rounded-sm;
+    opacity: 0.62;
+    transition: opacity 180ms var(--ease-out);
+  }
+  .lp-callout-btn:hover, .lp-callout-btn:focus-visible, .lp-callout-btn.is-on { opacity: 1; }
   @media (min-width: 1280px) {
     .lp-callouts { @apply block left-full right-auto top-0 h-full w-[200px] pt-0; }
     /* The tag's middle sits on the leader. */
@@ -912,6 +917,20 @@ html[data-motion="reduced"] .reading-zone::after { animation: none; display: non
     .row-act:focus-within .row-act-btn { @apply border-border text-text; background-color: rgba(21, 25, 22, 0.6); }
     .row-act:hover { background-color: rgba(255, 255, 255, 0.015); }
   }
+
+  /* One finding followed through the six steps (sign-in). Changing the finding
+     replays the chain left to right, quickly enough to compare two. */
+  .case-step { @apply relative min-w-0 pl-[26px] pb-5 md:pl-0 md:pb-0 md:pr-6; }
+  .case-step::before {
+    content: "";
+    @apply absolute bg-border left-[3px] top-[16px] bottom-[-3px] w-px md:left-[var(--from)] md:right-[10px] md:top-[9px] md:bottom-auto md:w-auto md:h-px;
+  }
+  .case-step:last-child::before { @apply hidden md:block md:right-0; }
+  .case-node { @apply absolute left-0 top-[7px] md:static h-[7px] w-[7px] shrink-0 rotate-45 border; }
+  .case-body { animation: caseIn 0.34s var(--ease-out) both; animation-delay: calc(var(--i) * 45ms); }
+  @keyframes caseIn { from { opacity: 0; transform: translateX(-5px); } }
+  html[data-motion="reduced"] .case-body { animation: none; }
+  @media (prefers-reduced-motion: reduce) { html[data-motion="system"] .case-body { animation: none; } }
 
   /* A ruled ledger line, for any list of label / meter / count. */
   .ledger-row { @apply py-2.5 border-b border-border/60; }
