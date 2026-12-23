@@ -918,6 +918,18 @@ html[data-motion="reduced"] .reading-zone::after { animation: none; display: non
     .row-act:hover { background-color: rgba(255, 255, 255, 0.015); }
   }
 
+  /* The account last used here (sign-in): the way back in, so its arrow carries
+     the accent and fills the row's end. */
+  .account-row {
+    @apply w-full flex items-stretch h-14 rounded border border-border bg-surface/70 text-left overflow-hidden;
+    transition: border-color 150ms var(--ease-out), background-color 150ms var(--ease-out);
+  }
+  .account-row:hover:not(:disabled) { border-color: rgba(var(--phosphor), 0.6); @apply bg-surface; }
+  .account-go { @apply w-14 shrink-0 grid place-items-center bg-accent text-[#0b0d0c]; }
+  .account-go svg { transition: transform 200ms var(--ease-out); }
+  .account-row:hover:not(:disabled) .account-go svg { transform: translateX(3px); }
+  html[data-motion="reduced"] .account-go svg { transition: none; }
+
   /* One finding followed through the six steps (sign-in). Changing the finding
      replays the chain left to right, quickly enough to compare two. */
   .case-step { @apply relative min-w-0 pl-[26px] pb-5 md:pl-0 md:pb-0 md:pr-6; }

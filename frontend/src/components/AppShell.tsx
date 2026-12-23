@@ -9,6 +9,7 @@ import CommandPalette from "./CommandPalette";
 import SignInGate from "./SignInGate";
 import SessionHandoff from "./SessionHandoff";
 import { consumeSignIn } from "@/lib/handoff";
+import { loadLastAccount } from "@/lib/lastAccount";
 import { bindSessionOwner, forgetSession } from "@/lib/prefs";
 import Onboarding from "./Onboarding";
 import IdleWarning from "./IdleWarning";
@@ -61,6 +62,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
   // changed the setting should be reflected here on next load.
   useEffect(() => {
     applyMotion();
+    // Asked for alongside the session, so the sign-in page already knows whose
+    // name to offer when it appears.
+    loadLastAccount();
   }, []);
 
   const endSession = useCallback(() => {

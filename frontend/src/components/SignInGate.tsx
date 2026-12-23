@@ -1,10 +1,9 @@
 "use client";
 import { CSSProperties, useEffect, useRef, useState } from "react";
-import { signIn } from "next-auth/react";
 import LatentField from "./LatentField";
 import LatentPrint, { PrintHold } from "./LatentPrint";
-import { EVAL_URL, GithubButton, SourceFooter } from "./SourceLinks";
-import { markSignInStarted } from "@/lib/handoff";
+import SignInActions from "./SignInActions";
+import { SourceFooter } from "./SourceLinks";
 import { CASES, STEPS, SignInCase } from "@/lib/signinCases";
 
 /**
@@ -80,47 +79,21 @@ export default function SignInGate() {
               {/* The assumption recedes, the condition stands. The accent is kept for
                   what is live: the way in, and what the loupe finds. */}
               <h1
-                className="float-in text-[40px] sm:text-[56px] xl:text-[68px] [@media(min-width:1024px)_and_(max-height:800px)]:text-[54px] leading-[0.98] font-bold tracking-[-0.038em] mb-7 max-w-[13ch] text-balance"
+                className="float-in text-[40px] sm:text-[56px] xl:text-[68px] [@media(min-width:1024px)_and_(max-height:800px)]:text-[54px] leading-[0.98] font-bold tracking-[-0.038em] mb-7 [@media(min-width:1024px)_and_(max-height:800px)]:mb-5 max-w-[13ch] text-balance"
                 style={{ animationDelay: "40ms", fontStretch: "108%" }}
               >
                 <span className="text-text/45">The model is assumed wrong</span> until the evidence says otherwise.
               </h1>
 
               <p
-                className="float-in text-[17px] text-muted leading-relaxed mb-8 max-w-[50ch]"
+                className="float-in text-[17px] text-muted leading-relaxed mb-8 [@media(min-width:1024px)_and_(max-height:800px)]:mb-5 max-w-[50ch]"
                 style={{ animationDelay: "100ms" }}
               >
                 Bring in a scan or raw HTTP evidence. AI drafts the findings, and code checks each one
                 against the request and response it came from. What can&rsquo;t be settled waits for you.
               </p>
 
-              <div
-                className="float-in flex flex-col sm:flex-row gap-2.5 max-w-lg"
-                style={{ animationDelay: "200ms" }}
-              >
-                <button
-                  className="btn flex-1 h-11 text-[15px]"
-                  onClick={() => {
-                    // Recorded before the redirect: the page is about to be
-                    // destroyed, so nothing in memory survives to say this
-                    // happened.
-                    markSignInStarted();
-                    signIn("google");
-                  }}
-                >
-                  <svg width="17" height="17" viewBox="0 0 24 24">
-                    <path
-                      fill="currentColor"
-                      d="M21.35 11.1h-9.17v2.98h5.27c-.23 1.4-1.6 4.1-5.27 4.1-3.17 0-5.76-2.62-5.76-5.85s2.59-5.85 5.76-5.85c1.8 0 3.01.77 3.7 1.43l2.52-2.43C16.9 3.6 14.76 2.7 12.18 2.7 6.98 2.7 2.7 6.98 2.7 12.18s4.28 9.48 9.48 9.48c5.47 0 9.1-3.85 9.1-9.27 0-.62-.07-1.1-.17-1.29z"
-                    />
-                  </svg>
-                  Sign in with Google
-                </button>
-                {/* flex: the link stretches to the button's height. */}
-                <div className="sm:w-60 flex h-11">
-                  <GithubButton full label="See how it&rsquo;s tested" href={EVAL_URL} />
-                </div>
-              </div>
+              <SignInActions />
 
               <p
                 className="float-in flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted mt-5"

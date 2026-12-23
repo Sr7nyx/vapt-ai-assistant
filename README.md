@@ -438,6 +438,7 @@ Long-running work returns a `job_id` and is polled via `/jobs/{id}`. Jobs run in
 - Per-user data isolation enforced in every query, with finding access authorized through the parent project
 - Row level security enabled on every table with no policies attached. Supabase publishes public-schema tables through PostgREST using the anon key, which is public by design; without this, anyone holding that key could read and write application data directly, bypassing token verification, per-user scoping and the audit trail. The service connects as a role that bypasses RLS and verifies this at startup rather than coming up silently empty
 - Google ID tokens verified against Google's public keys with a mandatory audience check
+- The sign-in page remembers the last account in an encrypted, httpOnly cookie. It skips the repeat consent screen and is never a way in by itself: Google authenticates first, and the cookie is used only when the account matches. It lapses after 90 days, or on **Forget**
 - All SQL parameterized
 - User-supplied LLM provider URLs restricted to an allowlist and rejected if they resolve to loopback, private, link-local, or reserved addresses (SSRF protection)
 - Per-request model configuration held thread-locally, so one user's provider and key can never leak into another's job
