@@ -12,6 +12,7 @@ import { exhibitMap, exhibitTag, sevIndex } from "@/lib/exhibits";
 import { sevClass, sevShort } from "@/components/Severity";
 import { Skeleton } from "@/components/Loading";
 import RetestModal from "@/components/RetestModal";
+import RetestNow from "@/components/RetestNow";
 
 /**
  * Retest rounds.
@@ -52,6 +53,7 @@ export default function RetestPage() {
   const [loading, setLoading] = useState(false);
   const [round, setRound] = useState<number | undefined>(undefined);
   const [target, setTarget] = useState<RetestCandidate | null>(null);
+  const [checking, setChecking] = useState<RetestCandidate | null>(null);
   const [findings, setFindings] = useState<Finding[]>(() => (projectId ? readCache<Finding[]>(`findings:${projectId}`) ?? [] : []));
 
   // Exhibit numbers come from the case's findings, the same rule as everywhere.
@@ -224,6 +226,9 @@ export default function RetestPage() {
                       )}
                     </span>
                     <span className={`verdict-stamp shrink-0 hidden md:inline-flex ${STATUS_TONE[c.status || ""] || "text-muted"}`}>{STATUS_WORD[c.status || ""] || c.status}</span>
+                    <button className="btn-sm row-act-btn shrink-0" onClick={() => setChecking(c)} aria-label={`Retest ${c.title} now`}>
+                      Retest now
+                    </button>
                     <button className="btn-sm row-act-btn shrink-0" onClick={() => setTarget(c)} aria-label={`Record outcome for ${c.title}`}>
                       <span className="hidden sm:inline">Record outcome</span>
                       <span className="sm:hidden">Record</span>
@@ -285,6 +290,7 @@ export default function RetestPage() {
         </aside>
       </div>
 
+      {checking && <RetestNow findingId={checking.id} projectId={projectId} title={checking.title} onRecorded={load} onClose={() => setChecking(null)} />}
       {target && <RetestModal title={target.title} onSubmit={record} onClose={() => setTarget(null)} />}
     </div>
   );

@@ -223,6 +223,37 @@ SCHEMA_STATEMENTS = [
     """,
     "INSERT INTO watch_state (id) VALUES (1) ON CONFLICT (id) DO NOTHING",
 
+    # The access matrix: the accounts compared, what each received for each request,
+    # and who the tester says each request is meant for. No session is stored.
+    """
+    CREATE TABLE IF NOT EXISTS access_roles (
+        id         BIGSERIAL PRIMARY KEY,
+        project_id BIGINT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        name       TEXT NOT NULL,
+        level      TEXT NOT NULL,
+        created_at TIMESTAMPTZ DEFAULT now(),
+        UNIQUE (project_id, name)
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS access_cells (
+        role_id  BIGINT NOT NULL REFERENCES access_roles(id) ON DELETE CASCADE,
+        row_key  TEXT NOT NULL,
+        facts    JSONB NOT NULL,
+        request  TEXT DEFAULT '',
+        response TEXT DEFAULT '',
+        PRIMARY KEY (role_id, row_key)
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS access_policy (
+        project_id BIGINT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        row_key    TEXT NOT NULL,
+        policy     TEXT NOT NULL,
+        PRIMARY KEY (project_id, row_key)
+    )
+    """,
+
     # --- Row level security ------------------------------------------------
     # Supabase publishes every table in the public schema through PostgREST,
     # reachable with the anon key. That key is public by design, so with RLS off
@@ -251,6 +282,9 @@ SCHEMA_STATEMENTS = [
     "ALTER TABLE cve_watch      ENABLE ROW LEVEL SECURITY",
     "ALTER TABLE exploit_alerts ENABLE ROW LEVEL SECURITY",
     "ALTER TABLE watch_state    ENABLE ROW LEVEL SECURITY",
+    "ALTER TABLE access_roles   ENABLE ROW LEVEL SECURITY",
+    "ALTER TABLE access_cells   ENABLE ROW LEVEL SECURITY",
+    "ALTER TABLE access_policy  ENABLE ROW LEVEL SECURITY",
 
     # Belt and braces: PostgREST's roles have no business holding grants on these
     # tables at all. Revoking is explicit where RLS is a default-deny.
@@ -265,6 +299,9 @@ SCHEMA_STATEMENTS = [
     "REVOKE ALL ON cve_watch      FROM anon, authenticated",
     "REVOKE ALL ON exploit_alerts FROM anon, authenticated",
     "REVOKE ALL ON watch_state    FROM anon, authenticated",
+    "REVOKE ALL ON access_roles   FROM anon, authenticated",
+    "REVOKE ALL ON access_cells   FROM anon, authenticated",
+    "REVOKE ALL ON access_policy  FROM anon, authenticated",
 ]
 
 
@@ -1190,3 +1227,122 @@ def finish_watch(catalog="", error="", retry_in_minutes=None, every_hours=24):
               (error[:300], int(every_hours * 60 - (retry_in_minutes or 60))))
     else:
         _exec("UPDATE watch_state SET finished_at = now(), catalog = %s, error = '' WHERE id = 1", (catalog,))
+
+
+# --- Access matrix (scoped through the parent project) ------------------------
+def access_roles(user_id, project_id):
+    return _all(
+        """
+        SELECT r.id, r.name, r.level FROM access_roles r JOIN projects p ON p.id = r.project_id
+        WHERE r.project_id = %s AND p.user_id = %s ORDER BY r.id
+        """,
+        (project_id, user_id),
+    )
+
+
+def access_cells(user_id, project_id):
+    """Everything but the stored requests and responses, which are most of the bytes."""
+    rows = _all(
+        """
+        SELECT c.role_id, c.facts FROM access_cells c
+        JOIN access_roles r ON r.id = c.role_id JOIN projects p ON p.id = r.project_id
+        WHERE r.project_id = %s AND p.user_id = %s ORDER BY c.role_id, c.row_key
+        """,
+        (project_id, user_id),
+    )
+    return [{**r["facts"], "role_id": r["role_id"]} for r in rows]
+
+
+def access_policies(user_id, project_id):
+    rows = _all(
+        """
+        SELECT a.row_key, a.policy FROM access_policy a JOIN projects p ON p.id = a.project_id
+        WHERE a.project_id = %s AND p.user_id = %s
+        """,
+        (project_id, user_id),
+    )
+    return {r["row_key"]: r["policy"] for r in rows}
+
+
+def access_texts(user_id, project_id, row_keys):
+    """{(row_key, role_id): {request, response, personal}} for the rows asked for."""
+    rows = _all(
+        """
+        SELECT c.row_key, c.role_id, c.request, c.response, c.facts->'personal' AS personal FROM access_cells c
+        JOIN access_roles r ON r.id = c.role_id JOIN projects p ON p.id = r.project_id
+        WHERE r.project_id = %s AND p.user_id = %s AND c.row_key = ANY(%s)
+        """,
+        (project_id, user_id, list(row_keys)),
+    )
+    return {(r["row_key"], r["role_id"]): {k: r[k] for k in ("request", "response", "personal")} for r in rows}
+
+
+def save_access_capture(user_id, project_id, name, level, cells):
+    """Add one account's capture. A row captured again replaces what was there. The
+    caller has already checked that the project is the user's."""
+    with _pool.connection() as conn, conn.transaction(), conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO access_roles (project_id, name, level)
+            SELECT id, %s, %s FROM projects WHERE id = %s AND user_id = %s
+            ON CONFLICT (project_id, name) DO UPDATE SET level = EXCLUDED.level RETURNING id
+            """,
+            (name, level, project_id, user_id),
+        )
+        row = cur.fetchone()
+        if not row:
+            return None
+        cur.executemany(
+            """
+            INSERT INTO access_cells (role_id, row_key, facts, request, response) VALUES (%s, %s, %s, %s, %s)
+            ON CONFLICT (role_id, row_key) DO UPDATE SET facts = EXCLUDED.facts, request = EXCLUDED.request, response = EXCLUDED.response
+            """,
+            [(row["id"], c["row"], Jsonb(_clean({k: v for k, v in c.items() if k not in ("request", "response")})),
+              _no_nul(c["request"]), _no_nul(c["response"])) for c in cells],
+        )
+        return row["id"]
+
+
+def _clean(value):
+    if isinstance(value, dict):
+        return {k: _clean(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_clean(v) for v in value]
+    return _no_nul(value)
+
+
+def delete_access_role(user_id, project_id, role_id):
+    with _pool.connection() as conn, conn.transaction(), conn.cursor() as cur:
+        cur.execute(
+            """
+            DELETE FROM access_roles r USING projects p
+            WHERE r.id = %s AND r.project_id = %s AND p.id = r.project_id AND p.user_id = %s
+            """,
+            (role_id, project_id, user_id),
+        )
+        gone = cur.rowcount
+        if gone:
+            # A mark that named this account would now mean nothing.
+            cur.execute("DELETE FROM access_policy WHERE project_id = %s AND policy = %s", (project_id, f"only:{role_id}"))
+        return bool(gone)
+
+
+def set_access_policy(user_id, project_id, row_keys, policy):
+    with _pool.connection() as conn, conn.transaction(), conn.cursor() as cur:
+        if policy:
+            cur.executemany(
+                """
+                INSERT INTO access_policy (project_id, row_key, policy)
+                SELECT id, %s, %s FROM projects WHERE id = %s AND user_id = %s
+                ON CONFLICT (project_id, row_key) DO UPDATE SET policy = EXCLUDED.policy
+                """,
+                [(k, policy, project_id, user_id) for k in row_keys],
+            )
+        else:
+            cur.execute(
+                """
+                DELETE FROM access_policy a USING projects p
+                WHERE a.project_id = %s AND p.id = a.project_id AND p.user_id = %s AND a.row_key = ANY(%s)
+                """,
+                (project_id, user_id, list(row_keys)),
+            )

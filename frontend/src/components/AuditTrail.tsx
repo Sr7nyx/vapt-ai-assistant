@@ -20,6 +20,7 @@ const ACTION_LABEL: Record<string, string> = {
   status_changed: "status",
   retested: "retested",
   answered: "answered",
+  retest_sent: "retest sent",
   deleted: "deleted",
 };
 

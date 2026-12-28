@@ -22,6 +22,7 @@ meant has reintroduced the bug this scoping removes.
 import re
 from urllib.parse import unquote_plus
 
+import access_matrix
 import evidence_model as em
 
 CONFIRMED = "CONFIRMED"
@@ -448,6 +449,8 @@ def verify_access_control(finding, exchanges):
     both retrieved, different content back.
     """
     title = _claim(finding)
+    if access_matrix.MARK in str((finding or {}).get("evidence") or ""):
+        return None         # Two accounts on purpose; read by the matrix's own check.
     if not re.search(
         r"\b(idor|bola|broken (object|function) level|unauthori[sz]ed access|access control|"
         r"privilege escalation|authenticat\w* bypass)\b", title):
@@ -510,6 +513,24 @@ def verify_access_control(finding, exchanges):
 
     return _result(INSUFFICIENT, "access_control",
                    "No successful response, so unauthorised access is not demonstrated.")
+
+
+def verify_access_matrix(finding, exchanges):
+    """A finding from the access matrix: the two stored answers are compared again.
+
+    Who may open the page is the tester's statement and is taken as given. What is
+    checked is the fact it rests on, that both accounts received the same content.
+    """
+    got = access_matrix.reread(str((finding or {}).get("evidence") or ""))
+    if not got:
+        return None
+    allowed, other, score = got
+    if score >= access_matrix.SAME:
+        return _result(CONFIRMED, "access_matrix",
+                       f"{other} received the same content as {allowed}, on a page the tester marked as not meant for {other}.",
+                       None, f"{round(score * 100)}% of the stored content matches", basis="exchanges")
+    return _result(INSUFFICIENT, "access_matrix",
+                   f"The stored parts of the two answers match only {round(score * 100)}%, so the comparison cannot be repeated from them.")
 
 
 def verify_directory_listing(finding, ex):
@@ -1245,7 +1266,7 @@ def verify_credentials_in_url(finding, ex):
     return None
 
 
-SET_VERIFIERS = (verify_access_control, verify_session_fixation, verify_rate_limiting, verify_sql_injection)
+SET_VERIFIERS = (verify_access_matrix, verify_access_control, verify_session_fixation, verify_rate_limiting, verify_sql_injection)
 
 SINGLE_EXCHANGE_VERIFIERS = (
     verify_missing_header,

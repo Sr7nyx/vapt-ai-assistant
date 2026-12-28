@@ -51,3 +51,10 @@ and they are the ones the reviewer lane is there to catch.
 Running triage on the Burp or ZAP file is the quickest way to see the difference
 between a finding with evidence behind it and a finding that merely pattern
 matched.
+
+## access-matrix/
+
+One capture per account of the invented Northwind shop, for the **Access** page. Add each with its kind:
+`admin.xml` as Administrator, `user-a.xml` and `user-b.xml` as Signed-in user, `visitor.har` as Not signed in.
+There are four problems to find: an admin list any user can read, a role change one user can make, an order
+both customers can open, and an invoice export that needs no login.

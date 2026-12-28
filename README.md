@@ -221,6 +221,14 @@ the method rather than predicting field accuracy; the limits are set out in
 **Settling what is left**
 - **Next request to send.** For a finding held for review, the request that would prove or disprove it, built from its own evidence and ready for Burp Repeater. Paste the response back and the same code checks decide. Nothing is sent by the server, and a kind of finding no check can decide says so
 
+- **Retest now.** Sends the check for a finding again and says fixed, still there, or can't tell. Only for claims one public page can answer (headers, cookies, CORS, redirects, banners, listings), only to hosts in the project's scope, never with a login or an attack payload. "Fixed" is asked for twice, and a block page or a login redirect is never read as a fix
+
+**Access matrix**
+- The same requests made from different accounts, side by side. Reads Burp *Save items*, HAR recordings and pasted requests, one capture per account, and lines the requests up
+- Works out who got in by content, not by status code: a login form, a "not authorised" message or an empty app frame answered with 200 is not access
+- You mark who a page is meant for; any account that got in anyway is proven in code and goes on file with both answers as evidence (IDOR, missing role checks, pages open without signing in)
+- Try it with the captures in `samples/access-matrix`
+
 **Workflow and reporting**
 - Multi-project workspace with per-user isolation
 - Filterable findings list with expandable detail, inline editing, multi-select bulk actions, and retest recording (outcome, retester, date, evidence, notes) across rounds
@@ -343,6 +351,7 @@ See **[DEPLOY.md](DEPLOY.md)** for a complete zero-to-production walkthrough: Go
 | `VAPT_DEMO_WINDOW_HOURS` | Rolling window for the demo quota | `24` |
 | `VAPT_CVE_ENRICH` | CVE lookups: KEV, EPSS and NVD (`0` turns them and the exploit watch off) | `1` |
 | `VAPT_EXPLOIT_WATCH` | The daily exploit check (`0` to disable it alone) | `1` |
+| `VAPT_SELF_HOST` | This API's own host name, so Retest now never contacts it (Render's is known already) | none |
 | `VAPT_HTTP_TIMEOUT` | LLM request timeout, seconds | `60` |
 | `VAPT_AUTH_DISABLED` | Development only: bypass Google auth | off |
 
@@ -427,6 +436,11 @@ All endpoints require a Google ID token as `Authorization: Bearer <token>` and a
 | `POST` | `/projects/{id}/report` | Export DOCX / PDF / XLSX / JSON |
 | `GET` | `/findings/{id}/events` | Audit trail for one finding |
 | `GET` `POST` | `/findings/{id}/next` | The request that would settle a held finding / read or record its answer |
+| `GET` `POST` | `/findings/{id}/retest-now` | What a retest would send / send it |
+| `POST` | `/findings/{id}/retest-now/record` | Record that run's outcome |
+| `POST` | `/projects/{id}/scope` | Add a host to the project's scope |
+| `GET` | `/projects/{id}/access` | The access matrix |
+| `POST` | `/projects/{id}/access/capture` `/policy` `/findings` | Add an account's capture / say who requests are meant for / file what is proven |
 | `GET` | `/watch` | CVEs under watch and exploit alerts |
 | `POST` | `/watch/check` `/watch/seen` | Check now / mark alerts read |
 | `GET` | `/demo/quota` | Remaining shared-key runs for this user |
@@ -452,6 +466,8 @@ Long-running work returns a `job_id` and is polled via `/jobs/{id}`. Jobs run in
 - User-supplied LLM provider URLs restricted to an allowlist and rejected if they resolve to loopback, private, link-local, or reserved addresses (SSRF protection)
 - Per-request model configuration held thread-locally, so one user's provider and key can never leak into another's job
 - The exploit watch sends CVE numbers to FIRST.org and nothing else; CISA's list is downloaded whole
+- **Retest now** resolves a host once, refuses it if any address is not public, and connects to the address it checked, so neither a redirect nor a changing DNS answer can point it inward. It sends GET or TRACE without credentials, caps size and time, allows 60 pages per account per hour, identifies itself in the user agent, and logs every run on the finding
+- Access matrix captures are stripped of cookies, authorization headers, tokens and passwords while they are read; no session is stored
 - Scanner XML parsed without external entity resolution
 - Scanner and target content treated as untrusted throughout the LLM pipeline
 
@@ -496,6 +512,9 @@ backend/
   risk_map.py        Risk prioritization and framework mapping
   cve_enrich.py      EPSS / CISA KEV / NVD enrichment
   exploit_watch.py   Daily check of every CVE in open findings, and its alerts
+  retest_now.py      Sends a harmless check to an in-scope host and reads the answer
+  safe_fetch.py      The only code that contacts a tested site; blocks internal addresses
+  access_matrix.py   Compares what different accounts received for the same requests
   next_request.py    The request that would settle a held finding, and its answer
   qa_utils.py        Verification-signal parsing
   exporter.py        DOCX / PDF / XLSX / JSON reports

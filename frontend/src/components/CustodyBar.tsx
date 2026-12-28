@@ -88,7 +88,7 @@ export default function CustodyBar({ onSignOut }: { onSignOut: () => void }) {
     return warmOthers(token, projects, projectId);
   }, [token, projectId, readyFor, projects]);
 
-  // Alt+1..8, in the order they have always had.
+  // Alt+1..9, in the order they have always had.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!e.altKey || e.ctrlKey || e.metaKey) return;
@@ -264,8 +264,8 @@ export default function CustodyBar({ onSignOut }: { onSignOut: () => void }) {
             <kbd>Ctrl K</kbd>
           </button>
           <span className="mx-2 h-4 w-px bg-border" aria-hidden="true" />
-          <span className="truncate max-w-[13rem] text-muted" title={email}>{email}</span>
-          <button onClick={onSignOut} className="px-2 py-1 text-muted hover:text-danger transition-colors duration-150">
+          <span className="hidden xl:block truncate max-w-[13rem] text-muted" title={email}>{email}</span>
+          <button onClick={onSignOut} title={email} className="whitespace-nowrap px-2 py-1 text-muted hover:text-danger transition-colors duration-150">
             Sign out
           </button>
         </div>

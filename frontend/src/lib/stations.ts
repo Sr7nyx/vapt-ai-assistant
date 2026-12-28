@@ -23,6 +23,7 @@ export const STATIONS: Station[] = [
   { href: "/", label: "Overview", stage: "Case", key: 1 },
   { href: "/analyzer", label: "Analyzer", stage: "Intake", key: 3 },
   { href: "/import", label: "Import", stage: "Intake", key: 4 },
+  { href: "/access", label: "Access", stage: "Examine", key: 9 },
   { href: "/findings", label: "Findings", stage: "Examine", key: 5 },
   { href: "/retest", label: "Retest", stage: "Review", key: 6 },
   { href: "/reports", label: "Reports", stage: "Issue", key: 7 },

@@ -15,6 +15,10 @@ import {
   Watch,
   NextPlan,
   AnswerReading,
+  RetestPreview,
+  RetestRun,
+  AccessMatrix,
+  AccessTexts,
 } from "./types";
 
 const BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/+$/, "");
@@ -122,6 +126,38 @@ export const api = {
   attackCoverage: (t: string | undefined, pid: number) =>
     req<AttackCoverage>(t, "GET", `/projects/${pid}/attack`),
   retestFinding: (t: string | undefined, id: number, body: unknown) => req<unknown>(t, "POST", `/findings/${id}/retest`, body),
+  access: (t: string | undefined, pid: number) => req<AccessMatrix>(t, "GET", `/projects/${pid}/access`),
+  accessRow: (t: string | undefined, pid: number, row: string) => req<AccessTexts>(t, "GET", `/projects/${pid}/access/rows/${row}`),
+  accessPolicy: (t: string | undefined, pid: number, rows: string[], policy: string) =>
+    req<AccessMatrix>(t, "POST", `/projects/${pid}/access/policy`, { rows, policy }),
+  accessRemove: (t: string | undefined, pid: number, role: number) =>
+    req<AccessMatrix>(t, "DELETE", `/projects/${pid}/access/roles/${role}`),
+  accessFindings: (t: string | undefined, pid: number) =>
+    req<{ committed: number; skipped: number; merged: number; updated: number }>(t, "POST", `/projects/${pid}/access/findings`),
+  accessCapture: async (
+    t: string | undefined,
+    pid: number,
+    body: { name: string; level: string; files: File[]; text: string }
+  ): Promise<AccessMatrix & { added: number; skipped: number }> => {
+    const fd = new FormData();
+    fd.append("name", body.name);
+    fd.append("level", body.level);
+    fd.append("text", body.text);
+    body.files.forEach((f) => fd.append("files", f));
+    const res = await fetch(`${BASE}/projects/${pid}/access/capture`, {
+      method: "POST",
+      headers: t ? { Authorization: `Bearer ${t}` } : {},
+      body: fd,
+    });
+    if (!res.ok) throw readError(res.status, await res.text());
+    return res.json();
+  },
+  retestPreview: (t: string | undefined, id: number) => req<RetestPreview>(t, "GET", `/findings/${id}/retest-now`),
+  retestRun: (t: string | undefined, id: number) => req<RetestRun>(t, "POST", `/findings/${id}/retest-now`),
+  retestRecord: (t: string | undefined, id: number, run: string) =>
+    req<{ retest_status: string }>(t, "POST", `/findings/${id}/retest-now/record`, { run }),
+  addToScope: (t: string | undefined, pid: number, host: string, authorised: boolean) =>
+    req<{ scope: string }>(t, "POST", `/projects/${pid}/scope`, { host, authorised }),
   retestGuide: (t: string | undefined, id: number, ai = false) =>
     req<RetestGuide>(t, "GET", `/findings/${id}/retest-guide${ai ? "?ai=1" : ""}`),
 

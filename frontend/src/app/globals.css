@@ -443,7 +443,7 @@ html[data-motion="reduced"] .reading-zone::after { animation: none; display: non
     transition: color 150ms var(--ease-out), border-color 150ms var(--ease-out);
   }
   .search-btn:hover { @apply text-text; border-color: #3a423c; }
-  .search-btn kbd { @apply text-[11px] text-muted/80 ml-1; font-family: inherit; }
+  .search-btn kbd { @apply whitespace-nowrap text-[11px] text-muted/80 ml-1; font-family: inherit; }
 
   /* The rule under the bar is the hairline that the line's own segments sit in
      front of; the bar has no box of its own. */
@@ -487,6 +487,13 @@ html[data-motion="reduced"] .reading-zone::after { animation: none; display: non
   .stage-label {
     @apply shrink-0 text-[10.5px] font-semibold uppercase text-muted/60 whitespace-nowrap;
     letter-spacing: 0.09em;
+  }
+  /* Seven stations and their stage names need about 1240px; under that the names go
+     before the stations start to collide. */
+  @media (max-width: 1239px) {
+    .stage-label { display: none; }
+    .connector { @apply mx-2; }
+    .connector-review { flex-grow: 1.8; min-width: 130px; }
   }
   .connector-fill {
     @apply absolute inset-0 origin-left;

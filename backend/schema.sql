@@ -164,6 +164,32 @@ CREATE TABLE IF NOT EXISTS jobs (
 );
 CREATE INDEX IF NOT EXISTS idx_jobs_user ON jobs(user_id, created_at DESC);
 
+-- The access matrix.
+CREATE TABLE IF NOT EXISTS access_roles (
+    id         BIGSERIAL PRIMARY KEY,
+    project_id BIGINT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    name       TEXT NOT NULL,
+    level      TEXT NOT NULL,
+    created_at TIMESTAMPTZ DEFAULT now(),
+    UNIQUE (project_id, name)
+);
+
+CREATE TABLE IF NOT EXISTS access_cells (
+    role_id  BIGINT NOT NULL REFERENCES access_roles(id) ON DELETE CASCADE,
+    row_key  TEXT NOT NULL,
+    facts    JSONB NOT NULL,
+    request  TEXT DEFAULT '',
+    response TEXT DEFAULT '',
+    PRIMARY KEY (role_id, row_key)
+);
+
+CREATE TABLE IF NOT EXISTS access_policy (
+    project_id BIGINT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    row_key    TEXT NOT NULL,
+    policy     TEXT NOT NULL,
+    PRIMARY KEY (project_id, row_key)
+);
+
 -- Row level security -----------------------------------------------------------
 -- Supabase exposes every public-schema table through PostgREST, reachable with the
 -- anon key. That key is public by design, so with RLS off anyone holding it can
@@ -188,6 +214,9 @@ ALTER TABLE model_calibration ENABLE ROW LEVEL SECURITY;
 ALTER TABLE cve_watch ENABLE ROW LEVEL SECURITY;
 ALTER TABLE exploit_alerts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE watch_state ENABLE ROW LEVEL SECURITY;
+ALTER TABLE access_roles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE access_cells ENABLE ROW LEVEL SECURITY;
+ALTER TABLE access_policy ENABLE ROW LEVEL SECURITY;
 
 REVOKE ALL ON users          FROM anon, authenticated;
 REVOKE ALL ON projects       FROM anon, authenticated;
@@ -200,3 +229,6 @@ REVOKE ALL ON model_calibration FROM anon, authenticated;
 REVOKE ALL ON cve_watch FROM anon, authenticated;
 REVOKE ALL ON exploit_alerts FROM anon, authenticated;
 REVOKE ALL ON watch_state FROM anon, authenticated;
+REVOKE ALL ON access_roles FROM anon, authenticated;
+REVOKE ALL ON access_cells FROM anon, authenticated;
+REVOKE ALL ON access_policy FROM anon, authenticated;

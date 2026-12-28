@@ -35,7 +35,9 @@ const PAGES: { href: string; label: string; keywords: string }[] = [
   { href: "/projects", label: "Projects", keywords: "engagements clients" },
   { href: "/analyzer", label: "Analyzer", keywords: "analyse evidence extract paste" },
   { href: "/import", label: "Import", keywords: "scanner burp zap nessus nmap csv upload triage" },
+  { href: "/access", label: "Access", keywords: "matrix idor bola authorization roles accounts permissions" },
   { href: "/findings", label: "Findings", keywords: "vulnerabilities issues list table" },
+  { href: "/retest", label: "Retest", keywords: "fixed remediation round verify" },
   { href: "/reports", label: "Reports", keywords: "export docx pdf xlsx json deliverable" },
   { href: "/settings", label: "Settings", keywords: "config model provider api key lane" },
 ];

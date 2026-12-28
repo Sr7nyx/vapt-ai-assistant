@@ -1,0 +1,80 @@
+<?xml version="1.0"?>
+<items burpVersion="sample">
+  <item>
+    <url><![CDATA[https://shop.example.test/]]></url>
+    <method>GET</method>
+    <request base64="true"><![CDATA[R0VUIC8gSFRUUC8xLjENCkhvc3Q6IHNob3AuZXhhbXBsZS50ZXN0DQpDb29raWU6IHNlc3Npb249ZGVtby1hZG1pbg0KDQo=]]></request>
+    <status>200</status>
+    <response base64="true"><![CDATA[SFRUUC8xLjEgMjAwIA0KQ29udGVudC1UeXBlOiB0ZXh0L2h0bWw7IGNoYXJzZXQ9dXRmLTgNCg0KPCFkb2N0eXBlIGh0bWw+PGh0bWw+PGhlYWQ+PHRpdGxlPkhhdHMgYW5kIG1vcmU8L3RpdGxlPjwvaGVhZD48Ym9keT48bmF2Pk5vcnRod2luZCBTaG9wIDxzcGFuPkFkbWluPC9zcGFuPjwvbmF2PjxtYWluPjxoMT5IYXRzIGFuZCBtb3JlPC9oMT48cD5OZXcgYXJyaXZhbHMgZXZlcnkgd2Vlay48L3A+PHA+RnJlZSBkZWxpdmVyeSBvdmVyIFJNIDEwMC48L3A+PC9tYWluPjwvYm9keT48L2h0bWw+]]></response>
+  </item>
+  <item>
+    <url><![CDATA[https://shop.example.test/api/products]]></url>
+    <method>GET</method>
+    <request base64="true"><![CDATA[R0VUIC9hcGkvcHJvZHVjdHMgSFRUUC8xLjENCkhvc3Q6IHNob3AuZXhhbXBsZS50ZXN0DQpDb29raWU6IHNlc3Npb249ZGVtby1hZG1pbg0KDQo=]]></request>
+    <status>200</status>
+    <response base64="true"><![CDATA[SFRUUC8xLjEgMjAwIA0KQ29udGVudC1UeXBlOiBhcHBsaWNhdGlvbi9qc29uDQoNClt7ImlkIjogMCwgIm5hbWUiOiAiSGF0IDAiLCAicHJpY2UiOiAyMH0sIHsiaWQiOiAxLCAibmFtZSI6ICJIYXQgMSIsICJwcmljZSI6IDIxfSwgeyJpZCI6IDIsICJuYW1lIjogIkhhdCAyIiwgInByaWNlIjogMjJ9LCB7ImlkIjogMywgIm5hbWUiOiAiSGF0IDMiLCAicHJpY2UiOiAyM30sIHsiaWQiOiA0LCAibmFtZSI6ICJIYXQgNCIsICJwcmljZSI6IDI0fSwgeyJpZCI6IDUsICJuYW1lIjogIkhhdCA1IiwgInByaWNlIjogMjV9LCB7ImlkIjogNiwgIm5hbWUiOiAiSGF0IDYiLCAicHJpY2UiOiAyNn0sIHsiaWQiOiA3LCAibmFtZSI6ICJIYXQgNyIsICJwcmljZSI6IDI3fSwgeyJpZCI6IDgsICJuYW1lIjogIkhhdCA4IiwgInByaWNlIjogMjh9LCB7ImlkIjogOSwgIm5hbWUiOiAiSGF0IDkiLCAicHJpY2UiOiAyOX0sIHsiaWQiOiAxMCwgIm5hbWUiOiAiSGF0IDEwIiwgInByaWNlIjogMzB9LCB7ImlkIjogMTEsICJuYW1lIjogIkhhdCAxMSIsICJwcmljZSI6IDMxfV0=]]></response>
+  </item>
+  <item>
+    <url><![CDATA[https://shop.example.test/admin/dashboard]]></url>
+    <method>GET</method>
+    <request base64="true"><![CDATA[R0VUIC9hZG1pbi9kYXNoYm9hcmQgSFRUUC8xLjENCkhvc3Q6IHNob3AuZXhhbXBsZS50ZXN0DQpDb29raWU6IHNlc3Npb249ZGVtby1hZG1pbg0KDQo=]]></request>
+    <status>200</status>
+    <response base64="true"><![CDATA[SFRUUC8xLjEgMjAwIA0KQ29udGVudC1UeXBlOiB0ZXh0L2h0bWw7IGNoYXJzZXQ9dXRmLTgNCg0KPCFkb2N0eXBlIGh0bWw+PGh0bWw+PGhlYWQ+PHRpdGxlPlNhbGVzIGRhc2hib2FyZDwvdGl0bGU+PC9oZWFkPjxib2R5PjxuYXY+Tm9ydGh3aW5kIFNob3AgPHNwYW4+QWRtaW48L3NwYW4+PC9uYXY+PG1haW4+PGgxPlNhbGVzIGRhc2hib2FyZDwvaDE+PHRhYmxlPjx0cj48dGQ+T3JkZXIgMTAwMTwvdGQ+PHRkPlJNIDU3PC90ZD48dGQ+UGFpZDwvdGQ+PC90cj48dHI+PHRkPk9yZGVyIDEwMDI8L3RkPjx0ZD5STSA3NDwvdGQ+PHRkPlBhaWQ8L3RkPjwvdHI+PHRyPjx0ZD5PcmRlciAxMDAzPC90ZD48dGQ+Uk0gOTE8L3RkPjx0ZD5QYWlkPC90ZD48L3RyPjx0cj48dGQ+T3JkZXIgMTAwNDwvdGQ+PHRkPlJNIDEwODwvdGQ+PHRkPlBhaWQ8L3RkPjwvdHI+PHRyPjx0ZD5PcmRlciAxMDA1PC90ZD48dGQ+Uk0gMTI1PC90ZD48dGQ+UGFpZDwvdGQ+PC90cj48dHI+PHRkPk9yZGVyIDEwMDY8L3RkPjx0ZD5STSAxNDI8L3RkPjx0ZD5QYWlkPC90ZD48L3RyPjx0cj48dGQ+T3JkZXIgMTAwNzwvdGQ+PHRkPlJNIDE1OTwvdGQ+PHRkPlBhaWQ8L3RkPjwvdHI+PHRyPjx0ZD5PcmRlciAxMDA4PC90ZD48dGQ+Uk0gMTc2PC90ZD48dGQ+UGFpZDwvdGQ+PC90cj48dHI+PHRkPk9yZGVyIDEwMDk8L3RkPjx0ZD5STSAxOTM8L3RkPjx0ZD5QYWlkPC90ZD48L3RyPjx0cj48dGQ+T3JkZXIgMTAxMDwvdGQ+PHRkPlJNIDIxMDwvdGQ+PHRkPlBhaWQ8L3RkPjwvdHI+PHRyPjx0ZD5PcmRlciAxMDExPC90ZD48dGQ+Uk0gMjI3PC90ZD48dGQ+UGFpZDwvdGQ+PC90cj48dHI+PHRkPk9yZGVyIDEwMTI8L3RkPjx0ZD5STSAyNDQ8L3RkPjx0ZD5QYWlkPC90ZD48L3RyPjx0cj48dGQ+T3JkZXIgMTAxMzwvdGQ+PHRkPlJNIDI2MTwvdGQ+PHRkPlBhaWQ8L3RkPjwvdHI+PHRyPjx0ZD5PcmRlciAxMDE0PC90ZD48dGQ+Uk0gMjc4PC90ZD48dGQ+UGFpZDwvdGQ+PC90cj48dHI+PHRkPk9yZGVyIDEwMTU8L3RkPjx0ZD5STSAyOTU8L3RkPjx0ZD5QYWlkPC90ZD48L3RyPjx0cj48dGQ+T3JkZXIgMTAxNjwvdGQ+PHRkPlJNIDMxMjwvdGQ+PHRkPlBhaWQ8L3RkPjwvdHI+PHRyPjx0ZD5PcmRlciAxMDE3PC90ZD48dGQ+Uk0gMzI5PC90ZD48dGQ+UGFpZDwvdGQ+PC90cj48dHI+PHRkPk9yZGVyIDEwMTg8L3RkPjx0ZD5STSAzNDY8L3RkPjx0ZD5QYWlkPC90ZD48L3RyPjx0cj48dGQ+T3JkZXIgMTAxOTwvdGQ+PHRkPlJNIDM2MzwvdGQ+PHRkPlBhaWQ8L3RkPjwvdHI+PHRyPjx0ZD5PcmRlciAxMDIwPC90ZD48dGQ+Uk0gMzgwPC90ZD48dGQ+UGFpZDwvdGQ+PC90cj48dHI+PHRkPk9yZGVyIDEwMjE8L3RkPjx0ZD5STSAzOTc8L3RkPjx0ZD5QYWlkPC90ZD48L3RyPjx0cj48dGQ+T3JkZXIgMTAyMjwvdGQ+PHRkPlJNIDQxNDwvdGQ+PHRkPlBhaWQ8L3RkPjwvdHI+PHRyPjx0ZD5PcmRlciAxMDIzPC90ZD48dGQ+Uk0gNDMxPC90ZD48dGQ+UGFpZDwvdGQ+PC90cj48dHI+PHRkPk9yZGVyIDEwMjQ8L3RkPjx0ZD5STSA0NDg8L3RkPjx0ZD5QYWlkPC90ZD48L3RyPjx0cj48dGQ+T3JkZXIgMTAyNTwvdGQ+PHRkPlJNIDQ2NTwvdGQ+PHRkPlBhaWQ8L3RkPjwvdHI+PHRyPjx0ZD5PcmRlciAxMDI2PC90ZD48dGQ+Uk0gNDgyPC90ZD48dGQ+UGFpZDwvdGQ+PC90cj48dHI+PHRkPk9yZGVyIDEwMjc8L3RkPjx0ZD5STSA0OTk8L3RkPjx0ZD5QYWlkPC90ZD48L3RyPjx0cj48dGQ+T3JkZXIgMTAyODwvdGQ+PHRkPlJNIDUxNjwvdGQ+PHRkPlBhaWQ8L3RkPjwvdHI+PHRyPjx0ZD5PcmRlciAxMDI5PC90ZD48dGQ+Uk0gNTMzPC90ZD48dGQ+UGFpZDwvdGQ+PC90cj48L3RhYmxlPjwvbWFpbj48L2JvZHk+PC9odG1sPg==]]></response>
+  </item>
+  <item>
+    <url><![CDATA[https://shop.example.test/api/admin/users]]></url>
+    <method>GET</method>
+    <request base64="true"><![CDATA[R0VUIC9hcGkvYWRtaW4vdXNlcnMgSFRUUC8xLjENCkhvc3Q6IHNob3AuZXhhbXBsZS50ZXN0DQpDb29raWU6IHNlc3Npb249ZGVtby1hZG1pbg0KDQo=]]></request>
+    <status>200</status>
+    <response base64="true"><![CDATA[SFRUUC8xLjEgMjAwIA0KQ29udGVudC1UeXBlOiBhcHBsaWNhdGlvbi9qc29uDQoNClt7ImlkIjogMSwgIm5hbWUiOiAiQ3VzdG9tZXIgMSIsICJlbWFpbCI6ICJjdXN0b21lcjFAZXhhbXBsZS50ZXN0IiwgInJvbGUiOiAiYnV5ZXIifSwgeyJpZCI6IDIsICJuYW1lIjogIkN1c3RvbWVyIDIiLCAiZW1haWwiOiAiY3VzdG9tZXIyQGV4YW1wbGUudGVzdCIsICJyb2xlIjogImJ1eWVyIn0sIHsiaWQiOiAzLCAibmFtZSI6ICJDdXN0b21lciAzIiwgImVtYWlsIjogImN1c3RvbWVyM0BleGFtcGxlLnRlc3QiLCAicm9sZSI6ICJidXllciJ9LCB7ImlkIjogNCwgIm5hbWUiOiAiQ3VzdG9tZXIgNCIsICJlbWFpbCI6ICJjdXN0b21lcjRAZXhhbXBsZS50ZXN0IiwgInJvbGUiOiAiYnV5ZXIifSwgeyJpZCI6IDUsICJuYW1lIjogIkN1c3RvbWVyIDUiLCAiZW1haWwiOiAiY3VzdG9tZXI1QGV4YW1wbGUudGVzdCIsICJyb2xlIjogImJ1eWVyIn0sIHsiaWQiOiA2LCAibmFtZSI6ICJDdXN0b21lciA2IiwgImVtYWlsIjogImN1c3RvbWVyNkBleGFtcGxlLnRlc3QiLCAicm9sZSI6ICJidXllciJ9LCB7ImlkIjogNywgIm5hbWUiOiAiQ3VzdG9tZXIgNyIsICJlbWFpbCI6ICJjdXN0b21lcjdAZXhhbXBsZS50ZXN0IiwgInJvbGUiOiAiYnV5ZXIifSwgeyJpZCI6IDgsICJuYW1lIjogIkN1c3RvbWVyIDgiLCAiZW1haWwiOiAiY3VzdG9tZXI4QGV4YW1wbGUudGVzdCIsICJyb2xlIjogImJ1eWVyIn0sIHsiaWQiOiA5LCAibmFtZSI6ICJDdXN0b21lciA5IiwgImVtYWlsIjogImN1c3RvbWVyOUBleGFtcGxlLnRlc3QiLCAicm9sZSI6ICJidXllciJ9LCB7ImlkIjogMTAsICJuYW1lIjogIkN1c3RvbWVyIDEwIiwgImVtYWlsIjogImN1c3RvbWVyMTBAZXhhbXBsZS50ZXN0IiwgInJvbGUiOiAiYnV5ZXIifSwgeyJpZCI6IDExLCAibmFtZSI6ICJDdXN0b21lciAxMSIsICJlbWFpbCI6ICJjdXN0b21lcjExQGV4YW1wbGUudGVzdCIsICJyb2xlIjogImJ1eWVyIn0sIHsiaWQiOiAxMiwgIm5hbWUiOiAiQ3VzdG9tZXIgMTIiLCAiZW1haWwiOiAiY3VzdG9tZXIxMkBleGFtcGxlLnRlc3QiLCAicm9sZSI6ICJidXllciJ9LCB7ImlkIjogMTMsICJuYW1lIjogIkN1c3RvbWVyIDEzIiwgImVtYWlsIjogImN1c3RvbWVyMTNAZXhhbXBsZS50ZXN0IiwgInJvbGUiOiAiYnV5ZXIifSwgeyJpZCI6IDE0LCAibmFtZSI6ICJDdXN0b21lciAxNCIsICJlbWFpbCI6ICJjdXN0b21lcjE0QGV4YW1wbGUudGVzdCIsICJyb2xlIjogImJ1eWVyIn0sIHsiaWQiOiAxNSwgIm5hbWUiOiAiQ3VzdG9tZXIgMTUiLCAiZW1haWwiOiAiY3VzdG9tZXIxNUBleGFtcGxlLnRlc3QiLCAicm9sZSI6ICJidXllciJ9XQ==]]></response>
+  </item>
+  <item>
+    <url><![CDATA[https://shop.example.test/api/admin/users/7/role]]></url>
+    <method>POST</method>
+    <request base64="true"><![CDATA[UE9TVCAvYXBpL2FkbWluL3VzZXJzLzcvcm9sZSBIVFRQLzEuMQ0KSG9zdDogc2hvcC5leGFtcGxlLnRlc3QNCkNvb2tpZTogc2Vzc2lvbj1kZW1vLWFkbWluDQpDb250ZW50LVR5cGU6IGFwcGxpY2F0aW9uL2pzb24NCg0KeyJyb2xlIjoiYWRtaW4ifQ==]]></request>
+    <status>200</status>
+    <response base64="true"><![CDATA[SFRUUC8xLjEgMjAwIA0KQ29udGVudC1UeXBlOiBhcHBsaWNhdGlvbi9qc29uDQoNCnsiaWQiOjcsInJvbGUiOiJhZG1pbiIsInVwZGF0ZWQiOnRydWV9]]></response>
+  </item>
+  <item>
+    <url><![CDATA[https://shop.example.test/api/admin/settings]]></url>
+    <method>GET</method>
+    <request base64="true"><![CDATA[R0VUIC9hcGkvYWRtaW4vc2V0dGluZ3MgSFRUUC8xLjENCkhvc3Q6IHNob3AuZXhhbXBsZS50ZXN0DQpDb29raWU6IHNlc3Npb249ZGVtby1hZG1pbg0KDQo=]]></request>
+    <status>200</status>
+    <response base64="true"><![CDATA[SFRUUC8xLjEgMjAwIA0KQ29udGVudC1UeXBlOiBhcHBsaWNhdGlvbi9qc29uDQoNCnsiY3VycmVuY3kiOiJNWVIiLCJ0YXhfcmF0ZSI6Niwic3VwcG9ydCI6ImhlbHBAZXhhbXBsZS50ZXN0In0=]]></response>
+  </item>
+  <item>
+    <url><![CDATA[https://shop.example.test/api/orders/1001]]></url>
+    <method>GET</method>
+    <request base64="true"><![CDATA[R0VUIC9hcGkvb3JkZXJzLzEwMDEgSFRUUC8xLjENCkhvc3Q6IHNob3AuZXhhbXBsZS50ZXN0DQpDb29raWU6IHNlc3Npb249ZGVtby1hZG1pbg0KDQo=]]></request>
+    <status>200</status>
+    <response base64="true"><![CDATA[SFRUUC8xLjEgMjAwIA0KQ29udGVudC1UeXBlOiBhcHBsaWNhdGlvbi9qc29uDQoNCnsiaWQiOiAxMDAxLCAiY3VzdG9tZXIiOiAiQWlzeWFoIiwgImVtYWlsIjogImFpc3lhaEBleGFtcGxlLnRlc3QiLCAiYWRkcmVzcyI6ICIxIEphbGFuIENvbnRvaCwgS3VhbGEgTHVtcHVyIiwgInRvdGFsIjogMTIwfQ==]]></response>
+  </item>
+  <item>
+    <url><![CDATA[https://shop.example.test/api/orders/2002]]></url>
+    <method>GET</method>
+    <request base64="true"><![CDATA[R0VUIC9hcGkvb3JkZXJzLzIwMDIgSFRUUC8xLjENCkhvc3Q6IHNob3AuZXhhbXBsZS50ZXN0DQpDb29raWU6IHNlc3Npb249ZGVtby1hZG1pbg0KDQo=]]></request>
+    <status>200</status>
+    <response base64="true"><![CDATA[SFRUUC8xLjEgMjAwIA0KQ29udGVudC1UeXBlOiBhcHBsaWNhdGlvbi9qc29uDQoNCnsiaWQiOiAyMDAyLCAiY3VzdG9tZXIiOiAiQmVuIiwgImVtYWlsIjogImJlbkBleGFtcGxlLnRlc3QiLCAiYWRkcmVzcyI6ICIyIEphbGFuIENvbnRvaCwgS3VhbGEgTHVtcHVyIiwgInRvdGFsIjogMTIwfQ==]]></response>
+  </item>
+  <item>
+    <url><![CDATA[https://shop.example.test/api/orders]]></url>
+    <method>GET</method>
+    <request base64="true"><![CDATA[R0VUIC9hcGkvb3JkZXJzIEhUVFAvMS4xDQpIb3N0OiBzaG9wLmV4YW1wbGUudGVzdA0KQ29va2llOiBzZXNzaW9uPWRlbW8tYWRtaW4NCg0K]]></request>
+    <status>200</status>
+    <response base64="true"><![CDATA[SFRUUC8xLjEgMjAwIA0KQ29udGVudC1UeXBlOiBhcHBsaWNhdGlvbi9qc29uDQoNClt7ImlkIjogMTAwMSwgImN1c3RvbWVyIjogIkFpc3lhaCIsICJlbWFpbCI6ICJhaXN5YWhAZXhhbXBsZS50ZXN0IiwgImFkZHJlc3MiOiAiMSBKYWxhbiBDb250b2gsIEt1YWxhIEx1bXB1ciIsICJ0b3RhbCI6IDEyMH0sIHsiaWQiOiAyMDAyLCAiY3VzdG9tZXIiOiAiQmVuIiwgImVtYWlsIjogImJlbkBleGFtcGxlLnRlc3QiLCAiYWRkcmVzcyI6ICIyIEphbGFuIENvbnRvaCwgS3VhbGEgTHVtcHVyIiwgInRvdGFsIjogMTIwfV0=]]></response>
+  </item>
+  <item>
+    <url><![CDATA[https://shop.example.test/export/invoices.csv]]></url>
+    <method>GET</method>
+    <request base64="true"><![CDATA[R0VUIC9leHBvcnQvaW52b2ljZXMuY3N2IEhUVFAvMS4xDQpIb3N0OiBzaG9wLmV4YW1wbGUudGVzdA0KQ29va2llOiBzZXNzaW9uPWRlbW8tYWRtaW4NCg0K]]></request>
+    <status>200</status>
+    <response base64="true"><![CDATA[SFRUUC8xLjEgMjAwIA0KQ29udGVudC1UeXBlOiB0ZXh0L2Nzdg0KDQppbnZvaWNlLGVtYWlsLHRvdGFsCjEsY3VzdG9tZXIxQGV4YW1wbGUudGVzdCw5CjIsY3VzdG9tZXIyQGV4YW1wbGUudGVzdCwxOAozLGN1c3RvbWVyM0BleGFtcGxlLnRlc3QsMjcKNCxjdXN0b21lcjRAZXhhbXBsZS50ZXN0LDM2CjUsY3VzdG9tZXI1QGV4YW1wbGUudGVzdCw0NQo2LGN1c3RvbWVyNkBleGFtcGxlLnRlc3QsNTQKNyxjdXN0b21lcjdAZXhhbXBsZS50ZXN0LDYzCjgsY3VzdG9tZXI4QGV4YW1wbGUudGVzdCw3Mgo5LGN1c3RvbWVyOUBleGFtcGxlLnRlc3QsODEKMTAsY3VzdG9tZXIxMEBleGFtcGxlLnRlc3QsOTAKMTEsY3VzdG9tZXIxMUBleGFtcGxlLnRlc3QsOTkKMTIsY3VzdG9tZXIxMkBleGFtcGxlLnRlc3QsMTA4CjEzLGN1c3RvbWVyMTNAZXhhbXBsZS50ZXN0LDExNwoxNCxjdXN0b21lcjE0QGV4YW1wbGUudGVzdCwxMjYKMTUsY3VzdG9tZXIxNUBleGFtcGxlLnRlc3QsMTM1CjE2LGN1c3RvbWVyMTZAZXhhbXBsZS50ZXN0LDE0NAoxNyxjdXN0b21lcjE3QGV4YW1wbGUudGVzdCwxNTMKMTgsY3VzdG9tZXIxOEBleGFtcGxlLnRlc3QsMTYyCjE5LGN1c3RvbWVyMTlAZXhhbXBsZS50ZXN0LDE3MQ==]]></response>
+  </item>
+  <item>
+    <url><![CDATA[https://shop.example.test/api/admin/audit]]></url>
+    <method>GET</method>
+    <request base64="true"><![CDATA[R0VUIC9hcGkvYWRtaW4vYXVkaXQgSFRUUC8xLjENCkhvc3Q6IHNob3AuZXhhbXBsZS50ZXN0DQpDb29raWU6IHNlc3Npb249ZGVtby1hZG1pbg0KDQo=]]></request>
+    <status>200</status>
+    <response base64="true"><![CDATA[SFRUUC8xLjEgMjAwIA0KQ29udGVudC1UeXBlOiBhcHBsaWNhdGlvbi9qc29uDQoNClt7ImF0IjogMCwgImV2ZW50IjogImxvZ2luIn0sIHsiYXQiOiAxLCAiZXZlbnQiOiAibG9naW4ifSwgeyJhdCI6IDIsICJldmVudCI6ICJsb2dpbiJ9LCB7ImF0IjogMywgImV2ZW50IjogImxvZ2luIn0sIHsiYXQiOiA0LCAiZXZlbnQiOiAibG9naW4ifSwgeyJhdCI6IDUsICJldmVudCI6ICJsb2dpbiJ9LCB7ImF0IjogNiwgImV2ZW50IjogImxvZ2luIn0sIHsiYXQiOiA3LCAiZXZlbnQiOiAibG9naW4ifSwgeyJhdCI6IDgsICJldmVudCI6ICJsb2dpbiJ9XQ==]]></response>
+  </item>
+</items>

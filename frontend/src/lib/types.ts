@@ -85,6 +85,69 @@ export type NextPlan =
       asset_label: string;
     };
 
+export type AccessLevel = "admin" | "user" | "guest";
+export type AccessFlag = "broken" | "check" | "look" | "open" | "refused" | "shared" | "holds";
+
+export interface AccessRole {
+  id: number;
+  name: string;
+  level: AccessLevel;
+}
+
+export interface AccessCell {
+  state: "in" | "refused" | "missing" | "redirect" | "error" | "shell" | "none";
+  why: string;
+  status: number;
+  /** Against the most privileged account that got in and may. */
+  match?: "same" | "similar" | "different" | "empty";
+  /** Got in against the tester's mark: with the same content, or with other content. */
+  breaks?: "proven" | "check";
+}
+
+export interface AccessRow {
+  row: string;
+  method: string;
+  scheme: string;
+  host: string;
+  path: string;
+  query: string;
+  /** "" | "admin" | "user" | "guest" | "only:<role id>" */
+  policy: string;
+  cells: Record<string, AccessCell>;
+  flag: AccessFlag;
+  note: string;
+  reference: string;
+}
+
+export interface AccessMatrix {
+  roles: AccessRole[];
+  rows: AccessRow[];
+  counts: Partial<Record<AccessFlag, number>>;
+}
+
+export type AccessTexts = Record<string, { request: string; response: string }>;
+
+export type RetestResult = "fixed" | "open" | "partial" | "unknown" | "unreachable";
+
+/** What Retest now would send, before it sends anything. */
+export interface RetestPreview {
+  available: boolean;
+  reason: string;
+  requests: { asset: number; method: string; url: string; host: string; in_scope: boolean; note: string; headers: string[] }[];
+  skipped: { where: string; reason: string }[];
+  out_of_scope: string[];
+}
+
+export interface RetestRun {
+  /** Handle for recording it; held by the server for an hour. */
+  run: string;
+  outcome: RetestResult;
+  summary: string;
+  results: { url: string; status: number; outcome: RetestResult; summary: string; evidence: string; tls_note: string; ms: number }[];
+  /** The retest outcome it would be recorded as; empty when it decides nothing. */
+  records_as: string;
+}
+
 export interface AnswerReading {
   outcome: "proven" | "disproven" | "open";
   summary: string;

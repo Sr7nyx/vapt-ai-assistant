@@ -22,6 +22,7 @@ import { isMerged } from "@/lib/instances";
 import { standingOf } from "@/lib/standing";
 import { OPEN_FINDING } from "@/lib/watch";
 import { IntelLines } from "@/components/ExploitWatch";
+import RetestNow from "@/components/RetestNow";
 import NextRequest from "@/components/NextRequest";
 import { captureLift, liftPending, playLift, STAMP_AFTER_LIFT } from "@/lib/lift";
 
@@ -98,6 +99,7 @@ export default function FindingsPage() {
   const [bulkBusy, setBulkBusy] = useState(false);
   const [editing, setEditing] = useState<Record<string, unknown> | null>(null);
   const [retesting, setRetesting] = useState<Finding | null>(null);
+  const [checking, setChecking] = useState<Finding | null>(null);
   const [sevF, setSevF] = useState<string[]>([]);
   const [statusF, setStatusF] = useState<string[]>([]);
   const [catF, setCatF] = useState<string[]>([]);
@@ -347,6 +349,7 @@ export default function FindingsPage() {
       onHistory={() => setHistoryFor(historyFor === current.id ? null : current.id)}
       onEdit={() => setEditing(current)}
       onRetest={() => setRetesting(current)}
+      onRetestNow={() => setChecking(current)}
       onDelete={() => del(current.id)}
       onSettled={() => {
         invalidate("overview");
@@ -396,6 +399,9 @@ export default function FindingsPage() {
       )}
 
       {editing && <FindingEditor finding={editing} onSave={save} onClose={() => setEditing(null)} />}
+      {checking && projectId && (
+        <RetestNow findingId={checking.id} projectId={projectId} title={checking.title} onRecorded={load} onClose={() => setChecking(null)} />
+      )}
       {retesting && (
         <RetestModal
           title={retesting.title}
@@ -415,7 +421,7 @@ export default function FindingsPage() {
 }
 
 function FindingDetail({
-  f, ex, guideOpen, onGuide, historyOpen, onHistory, onEdit, onRetest, onDelete, onSettled, onBack,
+  f, ex, guideOpen, onGuide, historyOpen, onHistory, onEdit, onRetest, onRetestNow, onDelete, onSettled, onBack,
 }: {
   f: Finding;
   ex: string;
@@ -425,6 +431,7 @@ function FindingDetail({
   onHistory: () => void;
   onEdit: () => void;
   onRetest: () => void;
+  onRetestNow: () => void;
   onDelete: () => void;
   onSettled: () => void;
   onBack?: () => void;
@@ -486,6 +493,7 @@ function FindingDetail({
         <IntelLines intel={f._intel} />
         <div className="flex flex-wrap gap-2 pt-1">
           <button className="btn-sm" onClick={onEdit}>Edit</button>
+          {f.status !== "False Positive" && <button className="btn-sm" onClick={onRetestNow}>Retest now</button>}
           <button className="btn-sm" onClick={onRetest}>Record retest</button>
           <button className="btn-sm-danger" onClick={onDelete}>Delete</button>
         </div>

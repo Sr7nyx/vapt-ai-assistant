@@ -33,6 +33,7 @@ from typing import Optional, List, Dict, Any
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
+from starlette.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, RedirectResponse, JSONResponse, Response
 from pydantic import BaseModel
 
@@ -56,9 +57,12 @@ import cve_enrich
 import exploit_watch
 import finding_identity
 import finding_merge
+import access_matrix
 import attack_map
 import retest as retest_mod
 import retest_guide
+import retest_now
+import safe_fetch
 import learning
 import next_request
 import precedent
@@ -577,6 +581,37 @@ def get_project(project_id: int, user: User = Depends(get_current_user)):
     return _require_project(user, project_id)
 
 
+class ScopeIn(BaseModel):
+    host: str
+    # The tester's own statement, asked for in words on the page. Without it the
+    # server does not contact a host.
+    authorised: bool = False
+
+
+@app.post("/projects/{project_id}/scope")
+def add_to_scope(project_id: int, body: ScopeIn, user: User = Depends(get_current_user)):
+    """Add one host to the project's scope."""
+    project = _require_project(user, project_id)
+    host = body.host.strip().lower().rstrip(".")
+    if not body.authorised:
+        raise HTTPException(status_code=400, detail="Confirm that you have written permission to test this host.")
+    try:
+        if safe_fetch.split_url(f"https://{host}/")[1] != host:
+            raise safe_fetch.Refused("Give the host name alone, for example app.acme.test.")
+    except safe_fetch.Refused as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    scope = str(project.get("scope") or "").strip()
+    if not retest_now.in_scope(host, scope):
+        if host in retest_now.scope_hosts(scope)[1]:
+            raise HTTPException(status_code=409, detail=f"The scope of this project excludes {host}.")
+        # In front, because everything after an "except" is read as excluded.
+        scope = f"{host}, {scope}" if scope else host
+        store.update_project(user.id, project_id, scope=scope)
+        store.record_event(user.id, None, project_id, actor=_actor(user), action="scope_added", field="scope",
+                           new_value=host, rationale="Tester stated written permission to test this host.")
+    return {"scope": scope}
+
+
 @app.delete("/projects/{project_id}")
 def delete_project(project_id: int, user: User = Depends(get_current_user)):
     _require_project(user, project_id)
@@ -944,6 +979,172 @@ def retest_finding(finding_id: int, body: RetestIn, user: User = Depends(get_cur
     if not ok:
         raise HTTPException(status_code=404, detail="Finding not found")
     return {"ok": True}
+
+
+# --- Access matrix ---------------------------------------------------------------
+def _matrix(user: User, project_id: int) -> dict:
+    roles = store.access_roles(user.id, project_id)
+    if not roles:
+        _require_project(user, project_id)
+        return {"roles": [], "rows": [], "counts": {}}
+    return access_matrix.build(roles, store.access_cells(user.id, project_id), store.access_policies(user.id, project_id))
+
+
+@app.get("/projects/{project_id}/access")
+def access_view(project_id: int, user: User = Depends(get_current_user)):
+    return _matrix(user, project_id)
+
+
+@app.post("/projects/{project_id}/access/capture")
+async def access_capture(project_id: int, name: str = Form(...), level: str = Form(...), text: str = Form(""),
+                         files: List[UploadFile] = File(default=[]), user: User = Depends(get_current_user)):
+    """Add what one account received, from Burp "Save items", a HAR, or pasted text."""
+    name = re.sub(r"\s+", " ", name).strip()
+    if not name or len(name) > 40 or "---" in name:
+        raise HTTPException(status_code=400, detail="Give the account a name of up to 40 characters, for example Admin.")
+    if level not in access_matrix.LEVELS:
+        raise HTTPException(status_code=400, detail="Choose what kind of account this is.")
+    data = [(f.filename or "file", await f.read(access_matrix.MAX_FILE + 1)) for f in files[:10]]
+    if text.strip():
+        data.append(("The pasted text", text.encode("utf-8")))
+    if not data:
+        raise HTTPException(status_code=400, detail="Add a file or paste the requests with their responses.")
+
+    def work():
+        _require_project(user, project_id)
+        roles = store.access_roles(user.id, project_id)
+        if len(roles) >= access_matrix.MAX_ROLES and name not in {r["name"] for r in roles}:
+            raise HTTPException(status_code=400, detail=f"Up to {access_matrix.MAX_ROLES} accounts can be compared.")
+        exchanges = [e for n, d in data for e in access_matrix.read_capture(n, d)]
+        cells, skipped = access_matrix.collect(exchanges, name)
+        if not cells:
+            raise access_matrix.BadCapture("Only images, scripts and styles were in there. Save the page and API requests.")
+        store.save_access_capture(user.id, project_id, name, level, cells)
+        return {"added": len(cells), "skipped": skipped, **_matrix(user, project_id)}
+
+    try:
+        # Reading a large capture takes seconds, and this route is async for the upload.
+        return await run_in_threadpool(work)
+    except access_matrix.BadCapture as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.delete("/projects/{project_id}/access/roles/{role_id}")
+def access_remove(project_id: int, role_id: int, user: User = Depends(get_current_user)):
+    if not store.delete_access_role(user.id, project_id, role_id):
+        raise HTTPException(status_code=404, detail="Account not found")
+    return _matrix(user, project_id)
+
+
+class AccessPolicyIn(BaseModel):
+    rows: List[str]
+    policy: str = ""
+
+
+@app.post("/projects/{project_id}/access/policy")
+def access_policy(project_id: int, body: AccessPolicyIn, user: User = Depends(get_current_user)):
+    """Say who some requests are meant for. Empty takes the mark off."""
+    _require_project(user, project_id)
+    if not access_matrix.valid_policy(body.policy, store.access_roles(user.id, project_id)):
+        raise HTTPException(status_code=400, detail="That is not one of the accounts in this matrix.")
+    store.set_access_policy(user.id, project_id, [r[:32] for r in body.rows[:access_matrix.MAX_ROWS * 3]], body.policy)
+    return _matrix(user, project_id)
+
+
+@app.get("/projects/{project_id}/access/rows/{row}")
+def access_row(project_id: int, row: str, user: User = Depends(get_current_user)):
+    """What each account sent and received on one row."""
+    texts = store.access_texts(user.id, project_id, [row])
+    if not texts:
+        raise HTTPException(status_code=404, detail="Not found")
+    return {str(role): {"request": t["request"], "response": t["response"]} for (_, role), t in texts.items()}
+
+
+@app.post("/projects/{project_id}/access/findings")
+def access_findings(project_id: int, user: User = Depends(get_current_user)):
+    """Put every proven break on file, one finding per kind with each address in it."""
+    matrix = _matrix(user, project_id)
+    broken = [r["row"] for r in matrix["rows"] if r["flag"] == "broken"]
+    if not broken:
+        raise HTTPException(status_code=400, detail="Nothing is proven yet. Mark who a page is meant for first.")
+    found = access_matrix.candidates(matrix, store.access_texts(user.id, project_id, broken), store.access_policies(user.id, project_id))
+    return commit_candidates(project_id, CommitIn(candidates=_annotate(_group_results(found), set_status=True), merge=True), user)
+
+
+# --- Retest now ------------------------------------------------------------------
+_SENDS_PER_HOUR = 60
+_sends: Dict[str, list] = {}
+_runs: "OrderedDict[str, dict]" = OrderedDict()
+_runs_lock = threading.Lock()
+
+
+def _allow_sends(user_id: str, wanted: int) -> None:
+    """A ceiling per account, so that this can never be used to load a site."""
+    now = time.time()
+    with _runs_lock:
+        recent = [t for t in _sends.get(user_id, []) if now - t < 3600]
+        if len(recent) + wanted > _SENDS_PER_HOUR:
+            raise HTTPException(status_code=429, detail=f"At most {_SENDS_PER_HOUR} pages are checked per hour. Try again later.")
+        _sends[user_id] = recent + [now] * wanted
+
+
+@app.get("/findings/{finding_id}/retest-now")
+def retest_now_preview(finding_id: int, user: User = Depends(get_current_user)):
+    """The exact requests Retest now would send. Sends nothing."""
+    finding = _held_finding(user, finding_id)
+    project = _require_project(user, finding["project_id"])
+    return {**retest_now.preview(finding, project.get("scope")), "user_agent": safe_fetch.USER_AGENT}
+
+
+@app.post("/findings/{finding_id}/retest-now")
+def retest_now_run(finding_id: int, user: User = Depends(get_current_user)):
+    finding = _held_finding(user, finding_id)
+    project = _require_project(user, finding["project_id"])
+    plan = retest_now.preview(finding, project.get("scope"))
+    if not plan["available"]:
+        raise HTTPException(status_code=400, detail=plan["reason"])
+    wanted = [r for r in plan["requests"] if r["in_scope"]]
+    if not wanted:
+        raise HTTPException(status_code=403, detail=f"{plan['out_of_scope'][0]} is not in this project's scope.")
+    _allow_sends(user.id, len(wanted))
+    outcome, summary, results = retest_now.run(finding, project.get("scope"))
+    # Logged whether or not the tester records it: this server contacted a client's
+    # site, and that has to be answerable later.
+    store.record_event(user.id, finding_id, finding["project_id"], actor=_actor(user), action="retest_sent", field="request",
+                       new_value="; ".join(r["url"] for r in results), rationale=f"{outcome}: {summary}")
+    run_id = uuid.uuid4().hex
+    with _runs_lock:
+        _runs[run_id] = {"user": user.id, "finding": finding_id, "at": time.time(), "outcome": outcome,
+                         "summary": summary, "results": results}
+        while len(_runs) > 200:
+            _runs.popitem(last=False)
+    return {"run": run_id, "outcome": outcome, "summary": summary, "results": results,
+            "records_as": retest_now.retest_status(outcome, finding), "out_of_scope": plan["out_of_scope"]}
+
+
+class RecordRunIn(BaseModel):
+    run: str
+    note: str = ""
+
+
+@app.post("/findings/{finding_id}/retest-now/record")
+def retest_now_record(finding_id: int, body: RecordRunIn, user: User = Depends(get_current_user)):
+    """Store a run's outcome. Taken from what this server saw, not from the page."""
+    with _runs_lock:
+        run = _runs.get(body.run)
+        usable = run and run["user"] == user.id and run["finding"] == finding_id and time.time() - run["at"] < 3600
+        if usable:
+            _runs.pop(body.run)      # Once: a second click must not open another round.
+    if not usable:
+        raise HTTPException(status_code=410, detail="That result is no longer held. Run the retest again.")
+    finding = _held_finding(user, finding_id)
+    status = retest_now.retest_status(run["outcome"], finding)
+    if not status:
+        raise HTTPException(status_code=400, detail="This result does not decide anything, so there is nothing to record.")
+    note = run["summary"] + (f" {body.note.strip()}" if body.note.strip() else "")
+    store.set_retest_result(user.id, finding_id, status, user.email or "", "", retest_now.stored_evidence(run["results"]),
+                            note, actor=_actor(user))
+    return {"ok": True, "retest_status": status}
 
 
 @app.get("/findings/{finding_id}/events")
