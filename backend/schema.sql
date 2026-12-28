@@ -87,6 +87,82 @@ create table if not exists model_calibration (
     primary key (user_id, model)
 );
 
+-- Exploit watch: what is known about each CVE, the alerts raised, and the last run.
+CREATE TABLE IF NOT EXISTS cve_watch (
+    cve        TEXT PRIMARY KEY,
+    kev        BOOLEAN,
+    kev_added  TEXT DEFAULT '',
+    kev_name   TEXT DEFAULT '',
+    ransomware BOOLEAN DEFAULT false,
+    epss       REAL,
+    percentile REAL,
+    checked_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS exploit_alerts (
+    id         BIGSERIAL PRIMARY KEY,
+    user_id    TEXT NOT NULL,
+    project_id BIGINT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    cve        TEXT NOT NULL,
+    kind       TEXT NOT NULL,
+    old_epss   REAL,
+    new_epss   REAL,
+    created_at TIMESTAMPTZ DEFAULT now(),
+    seen_at    TIMESTAMPTZ,
+    UNIQUE (project_id, cve, kind)
+);
+CREATE INDEX IF NOT EXISTS idx_alerts_user ON exploit_alerts(user_id, id DESC);
+
+CREATE TABLE IF NOT EXISTS watch_state (
+    id          INTEGER PRIMARY KEY CHECK (id = 1),
+    claimed_at  TIMESTAMPTZ,
+    finished_at TIMESTAMPTZ,
+    catalog     TEXT DEFAULT '',
+    error       TEXT DEFAULT ''
+);
+INSERT INTO watch_state (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS demo_runs (
+    id         BIGSERIAL PRIMARY KEY,
+    user_id    TEXT DEFAULT '',
+    kind       TEXT DEFAULT '',
+    created_at TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_demo_user_time ON demo_runs(user_id, created_at);
+
+CREATE TABLE IF NOT EXISTS finding_events (
+    id         BIGSERIAL PRIMARY KEY,
+    user_id    TEXT NOT NULL,
+    project_id INTEGER,
+    finding_id INTEGER,
+    actor      TEXT DEFAULT '',
+    action     TEXT DEFAULT '',
+    field      TEXT DEFAULT '',
+    old_value  TEXT DEFAULT '',
+    new_value  TEXT DEFAULT '',
+    rationale  TEXT DEFAULT '',
+    created_at TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_events_finding ON finding_events(finding_id, id);
+CREATE INDEX IF NOT EXISTS idx_events_user ON finding_events(user_id, id);
+
+CREATE TABLE IF NOT EXISTS jobs (
+    id          TEXT PRIMARY KEY,
+    user_id     TEXT NOT NULL,
+    project_id  INTEGER,
+    kind        TEXT DEFAULT '',
+    status      TEXT DEFAULT 'running',
+    progress    REAL DEFAULT 0,
+    stage       TEXT DEFAULT '',
+    log         TEXT DEFAULT '',
+    result      TEXT DEFAULT '',
+    error       TEXT DEFAULT '',
+    finding_count INTEGER DEFAULT 0,
+    total_tokens  INTEGER DEFAULT 0,
+    created_at  TIMESTAMPTZ DEFAULT now(),
+    finished_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_jobs_user ON jobs(user_id, created_at DESC);
 
 -- Row level security -----------------------------------------------------------
 -- Supabase exposes every public-schema table through PostgREST, reachable with the
@@ -109,6 +185,9 @@ ALTER TABLE demo_runs      ENABLE ROW LEVEL SECURITY;
 ALTER TABLE finding_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE jobs           ENABLE ROW LEVEL SECURITY;
 ALTER TABLE model_calibration ENABLE ROW LEVEL SECURITY;
+ALTER TABLE cve_watch ENABLE ROW LEVEL SECURITY;
+ALTER TABLE exploit_alerts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE watch_state ENABLE ROW LEVEL SECURITY;
 
 REVOKE ALL ON users          FROM anon, authenticated;
 REVOKE ALL ON projects       FROM anon, authenticated;
@@ -118,3 +197,6 @@ REVOKE ALL ON demo_runs      FROM anon, authenticated;
 REVOKE ALL ON finding_events FROM anon, authenticated;
 REVOKE ALL ON jobs           FROM anon, authenticated;
 REVOKE ALL ON model_calibration FROM anon, authenticated;
+REVOKE ALL ON cve_watch FROM anon, authenticated;
+REVOKE ALL ON exploit_alerts FROM anon, authenticated;
+REVOKE ALL ON watch_state FROM anon, authenticated;

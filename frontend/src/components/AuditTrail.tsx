@@ -19,6 +19,7 @@ const ACTION_LABEL: Record<string, string> = {
   updated: "edited",
   status_changed: "status",
   retested: "retested",
+  answered: "answered",
   deleted: "deleted",
 };
 

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import { api } from "@/lib/api";
 import { RetestGuide as Guide } from "@/lib/types";
+import CopyButton from "./CopyButton";
 import { Spinner } from "./Loading";
 
 /** Finding-specific retest guidance.
@@ -15,38 +16,6 @@ import { Spinner } from "./Loading";
  *  Commands come from the finding's real target values; anything the finding did
  *  not supply arrives as a labelled placeholder the tester must replace, listed
  *  explicitly rather than silently guessed. */
-
-function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) {
-  const [done, setDone] = useState(false);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setDone(true);
-      setTimeout(() => setDone(false), 1200);
-    } catch {
-      // Clipboard denied (insecure context / permissions): fall back to select.
-      const ta = document.createElement("textarea");
-      ta.value = text;
-      ta.style.position = "fixed";
-      ta.style.opacity = "0";
-      document.body.appendChild(ta);
-      ta.select();
-      try {
-        document.execCommand("copy");
-        setDone(true);
-        setTimeout(() => setDone(false), 1200);
-      } catch {
-        /* nothing else to do; the text is still visible to copy by hand */
-      }
-      document.body.removeChild(ta);
-    }
-  };
-  return (
-    <button className="btn-sm shrink-0" onClick={copy} aria-label={label}>
-      {done ? "Copied" : label}
-    </button>
-  );
-}
 
 function Bullets({ items, tone }: { items: string[]; tone?: string }) {
   if (!items?.length) return null;

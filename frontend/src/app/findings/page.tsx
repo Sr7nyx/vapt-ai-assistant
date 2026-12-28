@@ -20,10 +20,16 @@ import { MasterCheckbox, RowCheckbox, SelectionBar } from "@/components/Selectio
 import { AssetCell, InstanceList } from "@/components/Instances";
 import { isMerged } from "@/lib/instances";
 import { standingOf } from "@/lib/standing";
+import { OPEN_FINDING } from "@/lib/watch";
+import { IntelLines } from "@/components/ExploitWatch";
+import NextRequest from "@/components/NextRequest";
 import { captureLift, liftPending, playLift, STAMP_AFTER_LIFT } from "@/lib/lift";
 
 const SEV_ORDER = ["Critical", "High", "Medium", "Low", "Informational"];
 const RISK_ORDER = ["Urgent", "High", "Moderate", "Low"];
+
+/** Not decided yet, so there may be a request that would decide it. */
+const HELD = new Set(["Need Review", "Draft", "Needs More Evidence", "Likely Valid"]);
 
 const STANDING_TONE: Record<string, string> = {
   Confirmed: "text-accent",
@@ -53,6 +59,7 @@ function Standing({ f }: { f: Finding }) {
           checked
         </span>
       )}
+      {f._intel?.some((i) => i.kev) && <span className="text-danger">exploited</span>}
       {flags > 0 && (
         <span className="text-warn" title={f._review?.warnings.join("; ")}>
           {flags} flag{flags > 1 ? "s" : ""}
@@ -107,6 +114,13 @@ export default function FindingsPage() {
     else url.searchParams.delete("f");
     window.history.replaceState(null, "", url.pathname + url.search);
   }, []);
+
+  // A link to a finding followed while this page is already open.
+  useEffect(() => {
+    const go = (e: Event) => open((e as CustomEvent<number>).detail);
+    window.addEventListener(OPEN_FINDING, go);
+    return () => window.removeEventListener(OPEN_FINDING, go);
+  }, [open]);
 
   const cacheKey = projectId ? `findings:${projectId}` : "";
 
@@ -334,6 +348,11 @@ export default function FindingsPage() {
       onEdit={() => setEditing(current)}
       onRetest={() => setRetesting(current)}
       onDelete={() => del(current.id)}
+      onSettled={() => {
+        invalidate("overview");
+        invalidate("retest:");
+        load();
+      }}
       onBack={wide ? undefined : () => open(null)}
     />
   );
@@ -396,7 +415,7 @@ export default function FindingsPage() {
 }
 
 function FindingDetail({
-  f, ex, guideOpen, onGuide, historyOpen, onHistory, onEdit, onRetest, onDelete, onBack,
+  f, ex, guideOpen, onGuide, historyOpen, onHistory, onEdit, onRetest, onDelete, onSettled, onBack,
 }: {
   f: Finding;
   ex: string;
@@ -407,6 +426,7 @@ function FindingDetail({
   onEdit: () => void;
   onRetest: () => void;
   onDelete: () => void;
+  onSettled: () => void;
   onBack?: () => void;
 }) {
   const fw = (f._assessment?.frameworks || {}) as Record<string, string>;
@@ -463,6 +483,7 @@ function FindingDetail({
           {fw.pci && <span className="chip">{/^pci/i.test(fw.pci) ? fw.pci : `PCI ${fw.pci}`}</span>}
           {fw.attack && <span className="chip">ATT&amp;CK {fw.attack}</span>}
         </div>
+        <IntelLines intel={f._intel} />
         <div className="flex flex-wrap gap-2 pt-1">
           <button className="btn-sm" onClick={onEdit}>Edit</button>
           <button className="btn-sm" onClick={onRetest}>Record retest</button>
@@ -472,6 +493,12 @@ function FindingDetail({
 
       <InstanceList f={rec} />
       <ReviewPanel review={f._review} verdict={f._verdict} verification={f._verification} headless />
+      {HELD.has(f.status || "Need Review") && (
+        <section className="grid gap-3">
+          <h3 className="text-[15px] font-semibold">Next request to send</h3>
+          <NextRequest findingId={f.id} onRecorded={onSettled} />
+        </section>
+      )}
       {typeof f.description === "string" && f.description && <Detail label="Description">{f.description}</Detail>}
       {typeof f.evidence === "string" && f.evidence && <Detail label="Evidence" evidence>{f.evidence}</Detail>}
       {typeof f.remediation === "string" && f.remediation && <Detail label="Remediation">{f.remediation}</Detail>}

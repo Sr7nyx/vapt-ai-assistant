@@ -214,8 +214,12 @@ the method rather than predicting field accuracy; the limits are set out in
 
 **Risk and frameworks**
 - Risk prioritization blending CVSS with EPSS exploit probability and the CISA KEV catalog — priority reflects real-world exploitability, not just a severity label
+- **Exploit watch.** Every CVE named in an open finding, imported ones included, is checked daily against CISA KEV and EPSS. One that starts being exploited raises an alert and its findings move to Urgent. Accepted risks stay under watch; findings are never rewritten
 - Automatic indicative mapping to OWASP Top 10:2025, PCI DSS 4.0, CWE, and MITRE ATT&CK
 - Findings with no reliable signal stay explicitly unmapped rather than being guessed at
+
+**Settling what is left**
+- **Next request to send.** For a finding held for review, the request that would prove or disprove it, built from its own evidence and ready for Burp Repeater. Paste the response back and the same code checks decide. Nothing is sent by the server, and a kind of finding no check can decide says so
 
 **Workflow and reporting**
 - Multi-project workspace with per-user isolation
@@ -337,6 +341,8 @@ See **[DEPLOY.md](DEPLOY.md)** for a complete zero-to-production walkthrough: Go
 | `VAPT_ALLOWED_LLM_HOSTS` | Extra provider hosts users may configure | built-in allowlist |
 | `VAPT_DEMO_RUN_LIMIT` | Analyses/triages per user per window on the shared key (`0` disables the cap) | `5` |
 | `VAPT_DEMO_WINDOW_HOURS` | Rolling window for the demo quota | `24` |
+| `VAPT_CVE_ENRICH` | CVE lookups: KEV, EPSS and NVD (`0` turns them and the exploit watch off) | `1` |
+| `VAPT_EXPLOIT_WATCH` | The daily exploit check (`0` to disable it alone) | `1` |
 | `VAPT_HTTP_TIMEOUT` | LLM request timeout, seconds | `60` |
 | `VAPT_AUTH_DISABLED` | Development only: bypass Google auth | off |
 
@@ -420,6 +426,9 @@ All endpoints require a Google ID token as `Authorization: Bearer <token>` and a
 | `GET` | `/jobs/{id}` | Poll a background job |
 | `POST` | `/projects/{id}/report` | Export DOCX / PDF / XLSX / JSON |
 | `GET` | `/findings/{id}/events` | Audit trail for one finding |
+| `GET` `POST` | `/findings/{id}/next` | The request that would settle a held finding / read or record its answer |
+| `GET` | `/watch` | CVEs under watch and exploit alerts |
+| `POST` | `/watch/check` `/watch/seen` | Check now / mark alerts read |
 | `GET` | `/demo/quota` | Remaining shared-key runs for this user |
 | `GET` | `/llm/providers` | Allowlisted provider hosts |
 | `POST` | `/llm/lanes` | Resolved provider and model per lane (no keys returned) |
@@ -442,6 +451,7 @@ Long-running work returns a `job_id` and is polled via `/jobs/{id}`. Jobs run in
 - All SQL parameterized
 - User-supplied LLM provider URLs restricted to an allowlist and rejected if they resolve to loopback, private, link-local, or reserved addresses (SSRF protection)
 - Per-request model configuration held thread-locally, so one user's provider and key can never leak into another's job
+- The exploit watch sends CVE numbers to FIRST.org and nothing else; CISA's list is downloaded whole
 - Scanner XML parsed without external entity resolution
 - Scanner and target content treated as untrusted throughout the LLM pipeline
 
@@ -485,6 +495,8 @@ backend/
   scan_import.py     Scanner parsers to normalized finding candidates
   risk_map.py        Risk prioritization and framework mapping
   cve_enrich.py      EPSS / CISA KEV / NVD enrichment
+  exploit_watch.py   Daily check of every CVE in open findings, and its alerts
+  next_request.py    The request that would settle a held finding, and its answer
   qa_utils.py        Verification-signal parsing
   exporter.py        DOCX / PDF / XLSX / JSON reports
   schema.sql         Postgres schema

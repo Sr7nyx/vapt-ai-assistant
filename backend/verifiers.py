@@ -20,6 +20,7 @@ Refusing to decide is a feature. A verifier that guesses which exchange a findin
 meant has reintroduced the bug this scoping removes.
 """
 import re
+from urllib.parse import unquote_plus
 
 import evidence_model as em
 
@@ -275,6 +276,17 @@ def verify_cors(finding, ex):
     origin = em.header(ex, "access-control-allow-origin")
     creds = em.header(ex, "access-control-allow-credentials")
     if not origin:
+        asked = (em.request_header(ex, "origin") or [""])[0].strip()
+        own = ((em.request_header(ex, "host") or [""])[0]).split(":")[0].lower()
+        status = (ex.get("response") or {}).get("status", 0)
+        # The named special cases (null, a subdomain, a sloppy pattern) need that
+        # very origin tried; any other foreign origin would not show them.
+        special = re.search(r"\bnull\b|subdomain|regex|prefix|suffix", title) and asked.lower() != "null"
+        foreign = asked and own and re.sub(r"^\w+://", "", asked).split(":")[0].lower() != own
+        if foreign and not special and 200 <= status < 300:
+            return _result(REFUTED, "cors",
+                           f"The request came from another origin ({asked[:80]}) and the response grants it "
+                           "nothing, so a browser will not let that site read it.", ex, f"Origin: {asked[:80]}")
         return _result(INSUFFICIENT, "cors",
                        "This response sets no Access-Control-Allow-Origin.", ex)
 
@@ -354,10 +366,10 @@ def verify_reflection(finding, ex):
     # Only payloads submitted in THIS request count. The previous version searched
     # the whole submission, so a payload from a later request looked reflected here.
     submitted = " ".join(
-        [req.get("target", ""), req.get("body", "")]
+        [req.get("target", ""), req.get("body", ""), unquote_plus(req.get("body", ""))]
         + [v for vs in (req.get("params") or {}).values() for v in vs]
     )
-    payloads = _PAYLOAD.findall(submitted)
+    payloads = list(dict.fromkeys(_PAYLOAD.findall(submitted)))
     if not payloads:
         return _result(INSUFFICIENT, "reflection",
                        "This request submits no recognisable payload, so reflection cannot be checked.", ex)
@@ -396,13 +408,19 @@ def verify_reflection(finding, ex):
                    "A payload was submitted but does not appear in this response.", ex)
 
 
+ID_KEY = re.compile(r"(?i:(?:^|_)(?:id|uid|user|account|order|doc|file|obj))|[a-z0-9]I[dD]$")
+ID_SEGMENT = re.compile(r"/(\d{1,12}|[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12})(?:/|$)")
+
+
 def _principal(ex):
     """Whatever identifies the caller. Not authentication -- just enough to tell
     two requests apart, which is all the access-control check needs."""
     for name in ("authorization", "cookie", "x-api-key"):
         vals = em.request_header(ex, name)
         if vals:
-            return f"{name}:{vals[0][:60]}"
+            # Whole value: two users' tokens from one application share their first
+            # sixty characters or more, and cut there they looked like one caller.
+            return f"{name}:{vals[0]}"
     return ""
 
 
@@ -410,9 +428,9 @@ def _object_ref(ex):
     """The object being addressed: an id-like parameter, or the path itself."""
     req = ex.get("request") or {}
     for key, vals in (req.get("params") or {}).items():
-        if re.search(r"(^|_)(id|uid|user|account|order|doc|file|obj)", key, re.I) and vals:
+        if ID_KEY.search(key) and vals:
             return f"{key}={vals[0]}"
-    m = re.search(r"/(\d{1,12})(?:/|$)", req.get("path") or "")
+    m = ID_SEGMENT.search(req.get("path") or "")
     return f"path:{m.group(1)}" if m else ""
 
 
@@ -535,6 +553,11 @@ def verify_open_redirect(finding, ex):
     resp = ex.get("response") or {}
     status = resp.get("status", 0)
     location = em.header(ex, "location")
+    offered = " ".join(v for vs in ((ex.get("request") or {}).get("params") or {}).values() for v in vs)
+    offered += " " + unquote_plus((ex.get("request") or {}).get("body") or "")
+    if not location and status in (400, 422) and re.search(r"(?:^|[\s=])(?:https?:)?//[\w.-]+", offered):
+        return _result(REFUTED, "open_redirect",
+                       f"The off-site address was rejected ({status}) and no redirect was issued.", ex)
     if not location:
         return _result(INSUFFICIENT, "open_redirect",
                        "This response sets no Location header.", ex)
@@ -961,6 +984,35 @@ _TIMING = re.compile(r"took\s+([\d,]+)\s*(?:ms|milliseconds).{0,80}?compared wit
 _SLEEP = re.compile(r"(?:sleep|pg_sleep|delay\s*'0:0:|benchmark)\s*\(?\s*'?(\d+)", re.I)
 
 
+_TRUE_COND = re.compile(r"('?)\s+and\s+('?)1\2=\2 ?1", re.I)
+
+
+def _boolean_pair(group):
+    """The always-true exchange, when it answers exactly like the untouched request
+    and its always-false twin does not. Exact equality is asked for: a page that
+    varies on its own (a clock, a token) then proves nothing, rather than something.
+    """
+    def sent(e):
+        return unquote_plus(e["request"].get("target", "") + "\n" + e["request"].get("body", ""))
+
+    def answer(e):
+        return e["response"].get("status"), _body(e).strip()
+
+    by_sent = {sent(e): e for e in group}
+    for text, e in by_sent.items():
+        m = _TRUE_COND.search(text)
+        if not m:
+            continue
+        plain = by_sent.get(text[:m.start()] + text[m.end():])
+        false = by_sent.get(text[:m.end() - 1] + "2" + text[m.end():])
+        if not plain or not false or not 200 <= answer(plain)[0] < 300:
+            continue
+        # A filter answering 403 or 429 to one of them is not the database.
+        if answer(plain) == answer(e) != answer(false) and answer(false)[0] not in (401, 403, 406, 429):
+            return e
+    return None
+
+
 def verify_sql_injection(finding, exchanges):
     """Set-level, because the three ways SQL injection shows need different things:
 
@@ -1008,6 +1060,12 @@ def verify_sql_injection(finding, exchanges):
             continue
         bodies = {(_body(g) or "").strip() for g in group}
         statuses = {(g["response"] or {}).get("status") for g in group}
+        pair = _boolean_pair(group)
+        if pair is not None:
+            return _result(CONFIRMED, "sql_injection",
+                           "A condition added to the value changes the answer: with one that is always true the "
+                           "response is the same as normal, with one that is always false it is not. The database "
+                           "is evaluating the input.", pair, basis="exchanges")
         payloads = [g for g in group
                     if _SQLI_PAYLOAD.search(_unquote(g["request"].get("target", "") + " " + g["request"].get("body", "")))]
         if payloads and len(bodies) == 1 and len(statuses) == 1:
@@ -1241,6 +1299,13 @@ def verify_finding(finding, raw_input=""):
     instances = finding.get("instances")
     if isinstance(instances, list) and len(instances) > 1:
         return _verify_merged(finding, instances, raw_input)
+    answer, earlier = em.split_answer(finding.get("evidence"))
+    if answer:
+        asked = verify_answer(finding, answer)
+        if asked and asked["status"] in SETTLED:
+            return asked
+        before = verify_finding(dict(finding, evidence=earlier), raw_input)
+        return before if before and before["status"] in SETTLED else asked or before
     text = "\n\n".join(
         t for t in (str(finding.get("evidence") or ""), str(raw_input or "")) if t.strip()
     )
@@ -1313,6 +1378,48 @@ def verify_finding(finding, raw_input=""):
         "exchange_id": (ex or {}).get("id", ""),
         "exchange_count": len(exchanges),
     }
+
+
+# Checks about the page itself: an error page or a login redirect in its place says
+# nothing about them, in either direction.
+_ABOUT_PAGE = {"missing_header", "cors", "csp_directive", "csrf", "cacheable"}
+# Checks where only an absence needs the real page; a presence counts anywhere.
+_ABSENCE_NEEDS_PAGE = _ABOUT_PAGE | {"reflection", "cookie_flags", "version_disclosure", "private_ip", "comments",
+                                     "component", "sql_injection"}
+
+
+def verify_answer(finding, text):
+    """Check evidence a tester collected to settle this finding.
+
+    Stricter than reading a scanner's capture. The request was sent just now, by
+    hand, often with an old session, so "the server said 401" is a likely answer and
+    must not be read as "the weakness is gone".
+    """
+    probe = {k: v for k, v in (finding or {}).items() if k != "instances"}
+    probe["evidence"] = text
+    r = verify_finding(probe)
+    if not r or r["status"] not in SETTLED:
+        return r
+    exchanges = [e for e in em.parse_exchanges(text) if e.get("response")]
+    names = {c["verifier"] for c in r["checks"] if c["status"] == r["status"]}
+
+    def hold(why):
+        return dict(r, status=INSUFFICIENT, summary=why,
+                    checks=[dict(c, status=INSUFFICIENT, detail=why) for c in r["checks"]])
+
+    codes = [e["response"]["status"] for e in exchanges]
+    if "access_control" in names and r["status"] == REFUTED and not any(200 <= c < 300 for c in codes):
+        return hold(f"Your own record was refused as well ({codes[0]}), so the session has probably expired. "
+                    "Sign in again and resend both requests.")
+    if len(names) == 1 and names <= (_ABOUT_PAGE if r["status"] == CONFIRMED else _ABSENCE_NEEDS_PAGE):
+        bound = next((e for e in exchanges if e["id"] == r["exchange_id"]), exchanges[0] if exchanges else None)
+        code = bound["response"]["status"] if bound else 0
+        redirect_ok = names <= {"cookie_flags"}
+        if code >= 400 or (300 <= code < 400 and not redirect_ok):
+            where = f" to {em.header(bound, 'location')[0][:80]}" if code < 400 and em.header(bound, "location") else ""
+            return hold(f"The server answered {code}{where} instead of the page this finding is about, so nothing "
+                        "is shown either way. Check the session and the address, then resend.")
+    return r
 
 
 def _verify_merged(finding, instances, raw_input=""):

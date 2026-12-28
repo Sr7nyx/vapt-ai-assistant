@@ -66,6 +66,15 @@ def summarize_qa(finding):
     kev = ("CISA KEV: LISTED" in ar) or ("ACTIVELY EXPLOITED" in ar.upper())
     epss_values = [float(v) for v in _EPSS_RE.findall(ar)]
     epss = max(epss_values) if epss_values else None
+    # The exploit watch knows the same facts as of its last check; what was written
+    # into the remarks is as old as the finding.
+    watched = (finding or {}).get("_intel") or []
+    if watched:
+        if all(w.get("kev") is not None for w in watched):
+            kev = any(w["kev"] for w in watched)
+        fresh = [w["epss"] for w in watched if w.get("epss") is not None]
+        if fresh:
+            epss = max(fresh)
     intel = []
     if kev:
         intel.append("Actively exploited (CISA KEV)")

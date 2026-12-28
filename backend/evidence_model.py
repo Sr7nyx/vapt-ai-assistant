@@ -165,6 +165,32 @@ def _build(req_part, resp_part, index, whole, start, end):
     }
 
 
+# --- answers to a suggested request -------------------------------------------
+# A tester's answer is stored above the evidence the finding already had, under a
+# dated line. It was collected to settle the claim, so it is read first and on its
+# own: mixed in, it would be one more exchange that might be the one meant.
+_ANSWER = re.compile(r"\A--- Answer, \d{4}-\d{2}-\d{2} ---\n")
+_EARLIER = "\n--- Earlier evidence ---\n"
+
+
+def with_answer(evidence, answer, day):
+    """`evidence` with `answer` on top of it."""
+    marks = re.compile(r"^--- (?:Answer, \d{4}-\d{2}-\d{2}|Earlier evidence) ---[ \t]*$", re.M)
+    top = f"--- Answer, {day} ---\n{marks.sub('', answer or '').strip()}\n"
+    earlier = str(evidence or "").strip()
+    return top + (_EARLIER + earlier if earlier else "")
+
+
+def split_answer(evidence):
+    """(newest answer, everything before it); the first is empty when there is none."""
+    text = str(evidence or "").replace("\r\n", "\n")
+    m = _ANSWER.match(text)
+    if not m:
+        return "", text
+    answer, _, earlier = text[m.end():].partition(_EARLIER)
+    return answer.strip(), earlier
+
+
 def header(exchange, name):
     """All values of a response header, lowercased name. Empty list if absent."""
     resp = (exchange or {}).get("response") or {}

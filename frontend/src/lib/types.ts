@@ -26,7 +26,74 @@ export interface Finding {
   _review?: ReviewSummary;
   _verdict?: VerdictResolution;
   _verification?: Verification;
+  /** What the exploit watch knows about the CVEs this finding names, worst first. */
+  _intel?: Intel[];
   [k: string]: unknown;
+}
+
+/** The latest public facts about one CVE. */
+export interface Intel {
+  cve: string;
+  /** On CISA's list of known exploited vulnerabilities; null while unchecked. */
+  kev: boolean | null;
+  kev_added: string;
+  kev_name: string;
+  ransomware: boolean;
+  /** Chance of exploitation within 30 days, 0 to 1. */
+  epss: number | null;
+  percentile: number | null;
+}
+
+export interface ExploitAlert extends Intel {
+  id: number;
+  kind: "kev" | "epss";
+  project_id: number;
+  project_name: string;
+  seen: boolean;
+  created_at: string;
+  old_epss: number | null;
+  new_epss: number | null;
+  findings: { id: number; title: string; severity: string; status: string }[];
+}
+
+export interface Watch {
+  enabled: boolean;
+  last_checked: string | null;
+  error: string;
+  /** CVEs under watch, by project id. */
+  watching: Record<string, number>;
+  alerts: ExploitAlert[];
+}
+
+export type NextPlan =
+  | { available: false; reason: string }
+  | {
+      available: true;
+      kind: string;
+      why: string;
+      steps: { label: string; note: string; request: string }[];
+      scheme: string;
+      host: string;
+      blanks: { name: string; means: string }[];
+      proves: string;
+      disproves: string;
+      undecided: string;
+      caution: string;
+      /** Which asset of a merged finding this is for. */
+      asset: number;
+      assets: number;
+      asset_label: string;
+    };
+
+export interface AnswerReading {
+  outcome: "proven" | "disproven" | "open";
+  summary: string;
+  status: string;
+  /** Whether recording it changes the finding's status. */
+  decides: boolean;
+  why: string;
+  assets: number;
+  recorded: boolean;
 }
 
 export interface Job {

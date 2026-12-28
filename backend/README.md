@@ -141,7 +141,7 @@ history row is bad, losing the user's edit is worse.
 | `VAPT_DEMO_RUN_LIMIT` / `VAPT_DEMO_WINDOW_HOURS` | Per-user shared-key quota (`0` limit disables) | `5` / `24` |
 | `VAPT_ALLOWED_LLM_HOSTS` | Extra provider hosts users may configure | built-in allowlist |
 | `VAPT_HTTP_TIMEOUT` | LLM request timeout (seconds) | `60` |
-| `VAPT_CVE_ENRICH` / `NVD_API_KEY` | Enable CVE enrichment / NVD key | off / none |
+| `VAPT_CVE_ENRICH` / `NVD_API_KEY` | CVE lookups and the exploit watch (`0` turns both off) / NVD key | on / none |
 | `PG_POOL_MAX` | Max Postgres pool connections | pooler default |
 | `VAPT_AUTH_DISABLED` | Dev only: bypass Google auth, use a fixed dev user | off |
 

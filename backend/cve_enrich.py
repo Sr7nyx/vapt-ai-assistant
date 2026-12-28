@@ -27,11 +27,15 @@ _MAX_CVES_PER_FINDING = 6
 _KEV_TTL_SECONDS = 6 * 3600
 _KEV_URL = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
 _EPSS_URL = "https://api.first.org/data/v1/epss?cve={cve}"
+# CISA publishes the same file on GitHub; used when the first address refuses.
+_KEV_MIRROR = "https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json"
+_EPSS_TTL_SECONDS = 12 * 3600
+_EPSS_BATCH = 80
 _NVD_URL = "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId={cve}"
 
 _epss_cache = {}
 _nvd_cache = {}
-_kev_cache = {"ts": 0.0, "ids": None}
+_kev_cache = {"ts": 0.0, "ids": None, "entries": {}, "version": ""}
 
 
 def enrichment_enabled():
@@ -45,8 +49,9 @@ def _http_get_json(url, headers=None, timeout=_HTTP_TIMEOUT):
         return json.loads(response.read().decode("utf-8", errors="replace"))
 
 
-def extract_cves(finding):
-    """Return unique CVE IDs referenced anywhere in the finding's text fields."""
+def extract_cves(finding, limit=_MAX_CVES_PER_FINDING):
+    """Return unique CVE IDs referenced anywhere in the finding's text fields, the
+    first `limit` of them (None for all)."""
     fields = (
         "title", "description", "evidence", "references", "references_data",
         "cwe", "impact", "remediation",
@@ -58,45 +63,82 @@ def extract_cves(finding):
         if cve not in seen:
             seen.add(cve)
             out.append(cve)
-            if len(out) >= _MAX_CVES_PER_FINDING:
+            if limit and len(out) >= limit:
                 break
+    return out
+
+
+def _epss_row(row):
+    return {"epss": float(row.get("epss")), "percentile": float(row.get("percentile"))}
+
+
+def fetch_epss_many(cves):
+    """{cve: {'epss', 'percentile'} or None if unscored}, or None if EPSS could not
+    be reached. Asked for in batches, so a scan full of CVEs is a request or two."""
+    now, out, ask = time.time(), {}, []
+    for cve in dict.fromkeys(str(c).upper() for c in cves):
+        held = _epss_cache.get(cve)
+        if held and now - held[0] < _EPSS_TTL_SECONDS:
+            out[cve] = held[1]
+        else:
+            ask.append(cve)
+    for i in range(0, len(ask), _EPSS_BATCH):
+        chunk = ask[i:i + _EPSS_BATCH]
+        try:
+            data = _http_get_json(_EPSS_URL.format(cve=",".join(chunk)), timeout=15)
+            rows = {str(r.get("cve", "")).upper(): _epss_row(r) for r in data.get("data") or []}
+        except Exception:
+            # Not remembered: a server that runs for weeks would otherwise never
+            # ask again about a CVE that failed once.
+            return None
+        for cve in chunk:
+            out[cve] = rows.get(cve)
+            _epss_cache[cve] = (now, rows.get(cve))
     return out
 
 
 def fetch_epss(cve):
     """Return {'epss': float, 'percentile': float} or None."""
-    if cve in _epss_cache:
-        return _epss_cache[cve]
-    result = None
-    try:
-        data = _http_get_json(_EPSS_URL.format(cve=cve))
-        rows = data.get("data") or []
-        if rows:
-            result = {
-                "epss": float(rows[0].get("epss")),
-                "percentile": float(rows[0].get("percentile")),
+    return (fetch_epss_many([cve]) or {}).get(str(cve).upper())
+
+
+def _fetch_kev():
+    for url in (_KEV_URL, _KEV_MIRROR):
+        try:
+            data = _http_get_json(url, timeout=15)
+            if data.get("vulnerabilities"):
+                return data
+        except Exception:
+            continue
+    return None
+
+
+def load_kev(force=False):
+    """{cve: {'added', 'name', 'ransomware'}} from CISA's catalog, or None if
+    it cannot be read. Kept for a few hours."""
+    now = time.time()
+    if not force and _kev_cache["ids"] is not None and (now - _kev_cache["ts"]) < _KEV_TTL_SECONDS:
+        return _kev_cache["entries"]
+    data = _fetch_kev()
+    if data is None:
+        return None
+    entries = {}
+    for v in data["vulnerabilities"]:
+        cve = str(v.get("cveID", "")).upper()
+        if cve:
+            entries[cve] = {
+                "added": str(v.get("dateAdded") or ""),
+                "name": str(v.get("vulnerabilityName") or ""),
+                "ransomware": str(v.get("knownRansomwareCampaignUse") or "").strip().lower() == "known",
             }
-    except Exception:
-        result = None
-    _epss_cache[cve] = result
-    return result
+    _kev_cache.update(ts=now, ids=set(entries), entries=entries, version=str(data.get("catalogVersion") or ""))
+    return entries
 
 
 def load_kev_ids():
-    """Return a set of CVE IDs in the CISA KEV catalog, or None if unavailable.
-    Cached with a TTL so the catalog is fetched at most a few times a day."""
-    now = time.time()
-    if _kev_cache["ids"] is not None and (now - _kev_cache["ts"]) < _KEV_TTL_SECONDS:
-        return _kev_cache["ids"]
-    try:
-        data = _http_get_json(_KEV_URL, timeout=15)
-        ids = {str(v.get("cveID", "")).upper() for v in data.get("vulnerabilities", [])}
-        ids.discard("")
-        _kev_cache["ids"] = ids
-        _kev_cache["ts"] = now
-        return ids
-    except Exception:
-        return None
+    """The CVE IDs in CISA's catalog, or None if it cannot be read."""
+    entries = load_kev()
+    return None if entries is None else _kev_cache["ids"]
 
 
 def is_in_kev(cve):

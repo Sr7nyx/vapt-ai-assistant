@@ -52,12 +52,15 @@ import verifiers
 import input_guard
 import exporter
 import report_html
+import cve_enrich
+import exploit_watch
 import finding_identity
 import finding_merge
 import attack_map
 import retest as retest_mod
 import retest_guide
 import learning
+import next_request
 import precedent
 from collections import Counter, OrderedDict
 import pg_store as store
@@ -70,6 +73,7 @@ async def lifespan(app: FastAPI):
     # Jobs still marked running are from a process that no longer exists. Left
     # alone they present as a spinner that never resolves.
     store.reap_stale_jobs()
+    exploit_watch.start()
     yield
 
 
@@ -247,7 +251,7 @@ def _project_findings(user: User, project_id: int) -> list:
     findings = store.get_findings_by_project(user.id, project_id)
     if not findings:
         _require_project(user, project_id)
-    return findings
+    return exploit_watch.attach(findings)
 
 
 def _dupe_key(x: dict):
@@ -481,6 +485,7 @@ def overview(project_id: Optional[int] = None, user: User = Depends(get_current_
         findings = store.get_findings_by_project(user.id, project_id)
     else:
         findings = store.get_findings_by_user(user.id)
+    exploit_watch.attach(findings)
 
     by_severity = Counter((f.get("severity") or "Unknown") for f in findings)
     by_status = Counter((f.get("status") or "Unknown") for f in findings)
@@ -519,6 +524,40 @@ def overview(project_id: Optional[int] = None, user: User = Depends(get_current_
 
 
 # --- Projects ----------------------------------------------------------------
+# --- Exploit watch -------------------------------------------------------------
+_last_check: Dict[str, float] = {}
+
+
+@app.get("/watch")
+def watch(user: User = Depends(get_current_user)):
+    return exploit_watch.summary(user.id)
+
+
+@app.post("/watch/check")
+def watch_check(user: User = Depends(get_current_user)):
+    """Check this account's CVEs now instead of waiting for the daily run."""
+    if not exploit_watch.enabled():
+        raise HTTPException(status_code=409, detail="CVE lookups are turned off on this server.")
+    # The sources change once a day; a minute apart is already generous.
+    if time.time() - _last_check.get(user.id, 0) < 60:
+        raise HTTPException(status_code=429, detail="Checked less than a minute ago.")
+    _last_check[user.id] = time.time()
+    result = exploit_watch.run(user_id=user.id)
+    if result["error"]:
+        raise HTTPException(status_code=502, detail=f"{result['error']}. The last known values are kept.")
+    return {"checked": result["checked"], **exploit_watch.summary(user.id)}
+
+
+class AlertsSeenIn(BaseModel):
+    ids: List[int]
+
+
+@app.post("/watch/seen")
+def watch_seen(body: AlertsSeenIn, user: User = Depends(get_current_user)):
+    store.mark_alerts_seen(user.id, body.ids)
+    return {"ok": True}
+
+
 @app.get("/projects")
 def list_projects(user: User = Depends(get_current_user)):
     return store.get_projects(user.id)
@@ -557,7 +596,9 @@ _ANNOTATION_KEYS = ("_verdict", "_review", "_verification", "_assessment", "_ris
 
 
 def _strip_annotations(candidate: dict) -> dict:
-    return {k: v for k, v in candidate.items() if k not in _ANNOTATION_KEYS}
+    # _intel is not in the list above because it is an input to the annotations, not
+    # one of them: a finding whose CVE news changed must be annotated again.
+    return {k: v for k, v in candidate.items() if k not in _ANNOTATION_KEYS and k != "_intel"}
 
 
 _INTAKE = re.compile(r"^- Decision at intake: (?P<status>[^|]+?) \| (?P<basis>[^|]*?) \| (?P<conf>[^|]*?) \| (?P<why>.*)$",
@@ -722,6 +763,8 @@ def create_finding(project_id: int, body: FindingIn, user: User = Depends(get_cu
         user.id, project_id, payload,
         actor=_actor(user), rationale=_engine_note(body.data),
     )
+    if cve_enrich.extract_cves(payload):
+        exploit_watch.check_soon(project_id)
     return {"id": fid}
 
 
@@ -819,6 +862,8 @@ def commit_candidates(project_id: int, body: CommitIn, user: User = Depends(get_
     ids = store.create_findings(user.id, project_id, to_create, actor=_actor(user)) or []
     for fid, fields in updates.items():
         store.update_finding(user.id, fid, fields, actor=_actor(user))
+    if any(cve_enrich.extract_cves(c) for c in candidates):
+        exploit_watch.check_soon(project_id)
     return {"committed": len(ids), "skipped": skipped, "merged": merged_into,
             "updated": len(updates)}
 
@@ -946,6 +991,46 @@ def finding_retest_guide(finding_id: int, ai: bool = False,
 
 
 # --- Analyze (background job) ------------------------------------------------
+class AnswerIn(BaseModel):
+    asset: int = 0
+    answers: List[str]
+    blanks: Dict[str, str] = {}
+    # False reads the answer and says what it shows; True also stores it.
+    record: bool = False
+
+
+def _held_finding(user: User, finding_id: int) -> dict:
+    finding = store.get_finding(user.id, finding_id)
+    if not finding:
+        raise HTTPException(status_code=404, detail="Finding not found")
+    return finding
+
+
+@app.get("/findings/{finding_id}/next")
+def next_step(finding_id: int, user: User = Depends(get_current_user)):
+    """The request that would settle a finding still held for review."""
+    finding = _held_finding(user, finding_id)
+    needs = (_annotate([dict(finding)])[0].get("_verdict") or {}).get("needs", "")
+    return next_request.build(finding, needs)
+
+
+@app.post("/findings/{finding_id}/next")
+def next_answer(finding_id: int, body: AnswerIn, user: User = Depends(get_current_user)):
+    finding = _held_finding(user, finding_id)
+    try:
+        reading, fields = next_request.judge(finding, body.asset, body.answers, body.blanks)
+    except next_request.BadAnswer as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    if body.record:
+        # The code decided, on evidence a person collected. Named as the engine's so
+        # that the learning page does not count it as someone's opinion.
+        actor = f"engine, from {_actor(user)}'s answer" if reading["decides"] else _actor(user)
+        store.update_finding(user.id, finding_id, fields, actor=actor)
+        store.record_event(user.id, finding_id, finding.get("project_id"), actor=actor, action="answered",
+                           field="evidence", rationale=reading["summary"])
+    return {**reading, "recorded": body.record}
+
+
 def _event_sink(job):
     """An event_cb that appends numbered, timestamped events to the job.
 
@@ -1205,6 +1290,7 @@ async def scan_parse(
     deduped = scan_import.sort_candidates(deduped)
     for i, c in enumerate(deduped):
         c["_uid"] = f"scan_{i}"
+        exploit_watch.attach([c])
         c["_risk"] = risk_map.compute_risk_priority(c)["priority"]
 
     # Compared against what the project already holds. Without this a rescan
@@ -1327,7 +1413,7 @@ def job_status(job_id: str, user: User = Depends(get_current_user)):
 @app.post("/projects/{project_id}/report")
 def export_report(project_id: int, body: ReportIn, user: User = Depends(get_current_user)):
     project = _require_project(user, project_id)
-    findings = store.get_findings_by_project(user.id, project_id)
+    findings = exploit_watch.attach(store.get_findings_by_project(user.id, project_id))
 
     # An explicit subset lets a report cover, say, only confirmed high-severity
     # findings. Ids are intersected with what the project already returned, so a

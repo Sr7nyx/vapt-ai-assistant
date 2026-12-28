@@ -12,6 +12,9 @@ import {
   AttackCoverage,
   LearningSummary,
   Sweep,
+  Watch,
+  NextPlan,
+  AnswerReading,
 } from "./types";
 
 const BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/+$/, "");
@@ -101,6 +104,15 @@ export const api = {
   deleteFinding: (t: string | undefined, id: number) => req<unknown>(t, "DELETE", `/findings/${id}`),
   bulkDeleteFindings: (t: string | undefined, ids: number[]) =>
     req<{ deleted: number; missing: number }>(t, "POST", "/findings/bulk-delete", { ids }),
+  watch: (t: string | undefined) => req<Watch>(t, "GET", "/watch"),
+  watchCheck: (t: string | undefined) => req<Watch & { checked: number }>(t, "POST", "/watch/check"),
+  watchSeen: (t: string | undefined, ids: number[]) => req<unknown>(t, "POST", "/watch/seen", { ids }),
+  nextRequest: (t: string | undefined, id: number) => req<NextPlan>(t, "GET", `/findings/${id}/next`),
+  answerNext: (
+    t: string | undefined,
+    id: number,
+    body: { asset: number; answers: string[]; blanks: Record<string, string>; record: boolean }
+  ) => req<AnswerReading>(t, "POST", `/findings/${id}/next`, body),
   findingEvents: (t: string | undefined, id: number) =>
     req<FindingEvent[]>(t, "GET", `/findings/${id}/events`),
   learningSummary: (t: string | undefined) => req<LearningSummary>(t, "GET", "/learning"),

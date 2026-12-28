@@ -149,12 +149,6 @@ export default function ReviewPanel({
             <span className="text-muted">Why: </span>
             {verdict.rationale}
           </p>
-          {verdict.resolved_status === "Need Review" && verdict.needs && (
-            <p className="text-[13px]">
-              <span className="text-muted">What would settle it: </span>
-              {verdict.needs}
-            </p>
-          )}
         </div>
       )}
       {verdict && !headless && (

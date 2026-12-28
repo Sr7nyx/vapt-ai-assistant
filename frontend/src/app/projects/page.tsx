@@ -9,7 +9,7 @@ import { Project } from "@/lib/types";
 import { useToast } from "@/components/Toast";
 import { Skeleton } from "@/components/Loading";
 import PageHead from "@/components/PageHead";
-import { caseNumber } from "@/components/CustodyBar";
+import { caseNumber } from "@/lib/caseNumber";
 import { useRouter } from "next/navigation";
 import { navigate } from "@/lib/transition";
 

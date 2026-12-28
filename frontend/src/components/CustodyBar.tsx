@@ -13,7 +13,9 @@ import { BY_KEY, OFF_LINE, STATIONS, stationIndex } from "@/lib/stations";
 import { caseState, CaseState } from "@/lib/standing";
 import { gsap, INSTRUMENT, TRAVEL_S } from "@/lib/gsap";
 import { motionReduced } from "@/lib/motion";
+import { caseNumber } from "@/lib/caseNumber";
 import { openCommandPalette } from "./CommandPalette";
+import { WatchAlerts } from "./ExploitWatch";
 
 /**
  * The custody bar.
@@ -36,10 +38,6 @@ import { openCommandPalette } from "./CommandPalette";
 
 const SCOPE_CHEVRON =
   "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6' fill='none' stroke='%23939b94' stroke-width='1.5'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E\")";
-
-export function caseNumber(id: number | null | undefined): string {
-  return id ? `C-${String(id).padStart(4, "0")}` : "C-····";
-}
 
 export default function CustodyBar({ onSignOut }: { onSignOut: () => void }) {
   const path = usePathname();
@@ -242,7 +240,9 @@ export default function CustodyBar({ onSignOut }: { onSignOut: () => void }) {
           )}
         </div>
 
-        <div className="ml-auto hidden lg:flex items-center gap-1 text-[13px]">
+        <div className="ml-auto"><WatchAlerts /></div>
+
+        <div className="hidden lg:flex items-center gap-1 text-[13px]">
           {OFF_LINE.map((s) => (
             <Link
               key={s.href}

@@ -181,6 +181,47 @@ SCHEMA_STATEMENTS = [
         PRIMARY KEY (user_id, model)
     )
     """,
+    # What the exploit watch last knew about each CVE. Public facts about CVEs, so
+    # not per account; which account cares about which CVE is read from findings.
+    """
+    CREATE TABLE IF NOT EXISTS cve_watch (
+        cve        TEXT PRIMARY KEY,
+        kev        BOOLEAN,
+        kev_added  TEXT DEFAULT '',
+        kev_name   TEXT DEFAULT '',
+        ransomware BOOLEAN DEFAULT false,
+        epss       REAL,
+        percentile REAL,
+        checked_at TIMESTAMPTZ
+    )
+    """,
+    # One alert per project, CVE and kind, however often the watch runs.
+    """
+    CREATE TABLE IF NOT EXISTS exploit_alerts (
+        id         BIGSERIAL PRIMARY KEY,
+        user_id    TEXT NOT NULL,
+        project_id BIGINT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        cve        TEXT NOT NULL,
+        kind       TEXT NOT NULL,
+        old_epss   REAL,
+        new_epss   REAL,
+        created_at TIMESTAMPTZ DEFAULT now(),
+        seen_at    TIMESTAMPTZ,
+        UNIQUE (project_id, cve, kind)
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_alerts_user ON exploit_alerts(user_id, id DESC)",
+    # A single row: when the daily check last ran and how it went.
+    """
+    CREATE TABLE IF NOT EXISTS watch_state (
+        id          INTEGER PRIMARY KEY CHECK (id = 1),
+        claimed_at  TIMESTAMPTZ,
+        finished_at TIMESTAMPTZ,
+        catalog     TEXT DEFAULT '',
+        error       TEXT DEFAULT ''
+    )
+    """,
+    "INSERT INTO watch_state (id) VALUES (1) ON CONFLICT (id) DO NOTHING",
 
     # --- Row level security ------------------------------------------------
     # Supabase publishes every table in the public schema through PostgREST,
@@ -207,6 +248,9 @@ SCHEMA_STATEMENTS = [
     # jobs holds run results, which carry evidence; it was missing from this list.
     "ALTER TABLE jobs           ENABLE ROW LEVEL SECURITY",
     "ALTER TABLE model_calibration ENABLE ROW LEVEL SECURITY",
+    "ALTER TABLE cve_watch      ENABLE ROW LEVEL SECURITY",
+    "ALTER TABLE exploit_alerts ENABLE ROW LEVEL SECURITY",
+    "ALTER TABLE watch_state    ENABLE ROW LEVEL SECURITY",
 
     # Belt and braces: PostgREST's roles have no business holding grants on these
     # tables at all. Revoking is explicit where RLS is a default-deny.
@@ -218,6 +262,9 @@ SCHEMA_STATEMENTS = [
     "REVOKE ALL ON finding_events FROM anon, authenticated",
     "REVOKE ALL ON jobs           FROM anon, authenticated",
     "REVOKE ALL ON model_calibration FROM anon, authenticated",
+    "REVOKE ALL ON cve_watch      FROM anon, authenticated",
+    "REVOKE ALL ON exploit_alerts FROM anon, authenticated",
+    "REVOKE ALL ON watch_state    FROM anon, authenticated",
 ]
 
 
@@ -1043,3 +1090,103 @@ def list_calibration(user_id):
     """Every review model's known-answer record for this account, most used first."""
     return _all("SELECT model, passed, total, updated_at FROM model_calibration WHERE user_id = %s "
                 "ORDER BY total DESC, model", (user_id,)) or []
+
+
+# --- Exploit watch -----------------------------------------------------------
+# The fields a CVE is read from match cve_enrich.extract_cves. Matched in the
+# database so that evidence, which is most of a row, never has to travel.
+_FINDING_CVES = """
+    SELECT f.id, f.project_id, p.user_id, p.name AS project_name, f.title, f.severity, f.status,
+           ARRAY(SELECT DISTINCT upper(m[1]) FROM regexp_matches(
+               concat_ws(E'\\n', f.title, f.description, f.evidence, f.references_data, f.cwe, f.impact, f.remediation),
+               '(CVE-[0-9]{4}-[0-9]{4,7})', 'gi') AS m) AS cves
+    FROM findings f JOIN projects p ON p.id = f.project_id
+    WHERE f.status <> ALL(%s)
+      AND concat_ws(' ', f.title, f.description, f.evidence, f.references_data, f.cwe, f.impact, f.remediation) ILIKE '%%CVE-%%'
+"""
+
+
+def watched_findings(closed, user_id=None, project_id=None):
+    """Findings that name a CVE and are not closed, with the CVEs they name."""
+    sql, params = _FINDING_CVES, [list(closed)]
+    if user_id is not None:
+        sql, params = sql + " AND p.user_id = %s", params + [user_id]
+    if project_id is not None:
+        sql, params = sql + " AND f.project_id = %s", params + [project_id]
+    return [r for r in _all(sql + " ORDER BY f.id", params) if r["cves"]]
+
+
+def cve_status():
+    return {r["cve"]: r for r in _all("SELECT * FROM cve_watch")}
+
+
+def save_cve_status(rows, complete=True):
+    """rows: dicts with every cve_watch column but checked_at, which moves only when
+    every source answered (complete)."""
+    if not rows:
+        return
+    with _pool.connection() as conn, conn.transaction(), conn.cursor() as cur:
+        cur.executemany(
+            """
+            INSERT INTO cve_watch (cve, kev, kev_added, kev_name, ransomware, epss, percentile, checked_at)
+            VALUES (%(cve)s, %(kev)s, %(kev_added)s, %(kev_name)s, %(ransomware)s, %(epss)s, %(percentile)s,
+                    CASE WHEN %(complete)s THEN now() END)
+            ON CONFLICT (cve) DO UPDATE SET kev = EXCLUDED.kev, kev_added = EXCLUDED.kev_added,
+                kev_name = EXCLUDED.kev_name, ransomware = EXCLUDED.ransomware, epss = EXCLUDED.epss,
+                percentile = EXCLUDED.percentile, checked_at = coalesce(EXCLUDED.checked_at, cve_watch.checked_at)
+            """,
+            [{**r, "complete": complete} for r in rows],
+        )
+
+
+def add_alerts(alerts):
+    """alerts: (user_id, project_id, cve, kind, old_epss, new_epss). Repeats are ignored."""
+    if not alerts:
+        return
+    with _pool.connection() as conn, conn.transaction(), conn.cursor() as cur:
+        # SELECT ... FROM projects: a project deleted while the check ran is skipped
+        # rather than failing the whole batch on its foreign key.
+        cur.executemany(
+            """
+            INSERT INTO exploit_alerts (user_id, project_id, cve, kind, old_epss, new_epss)
+            SELECT %s, id, %s, %s, %s, %s FROM projects WHERE id = %s
+            ON CONFLICT (project_id, cve, kind) DO NOTHING
+            """,
+            [(u, c, k, o, n, p) for u, p, c, k, o, n in alerts],
+        )
+
+
+def list_alerts(user_id):
+    return _all("SELECT * FROM exploit_alerts WHERE user_id = %s ORDER BY id DESC", (user_id,))
+
+
+def mark_alerts_seen(user_id, ids):
+    _exec("UPDATE exploit_alerts SET seen_at = now() WHERE user_id = %s AND id = ANY(%s) AND seen_at IS NULL",
+          (user_id, list(ids)))
+
+
+def watch_state():
+    return _one("SELECT * FROM watch_state WHERE id = 1") or {}
+
+
+def claim_watch(hours):
+    """True for exactly one caller once `hours` have passed since the last claim, so
+    restarts and extra server instances do not repeat the daily check."""
+    return _one(
+        """
+        UPDATE watch_state SET claimed_at = now()
+        WHERE id = 1 AND (claimed_at IS NULL OR claimed_at < now() - make_interval(mins => %s))
+        RETURNING id
+        """,
+        (int(hours * 60),),
+    ) is not None
+
+
+def finish_watch(catalog="", error="", retry_in_minutes=None, every_hours=24):
+    if error:
+        # The last good check keeps its time; the claim is moved back so that the
+        # next try comes soon rather than tomorrow.
+        _exec("UPDATE watch_state SET error = %s, claimed_at = now() - make_interval(mins => %s) WHERE id = 1",
+              (error[:300], int(every_hours * 60 - (retry_in_minutes or 60))))
+    else:
+        _exec("UPDATE watch_state SET finished_at = now(), catalog = %s, error = '' WHERE id = 1", (catalog,))

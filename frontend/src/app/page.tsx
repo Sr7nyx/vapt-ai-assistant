@@ -15,7 +15,8 @@ import LatentPrint, { PrintHold, PrintMark } from "@/components/LatentPrint";
 import { useProject } from "@/lib/ProjectContext";
 import { caseState, standingOf } from "@/lib/standing";
 import { exhibitMap, exhibitTag } from "@/lib/exhibits";
-import { caseNumber } from "@/components/CustodyBar";
+import { caseNumber } from "@/lib/caseNumber";
+import ExploitWatch from "@/components/ExploitWatch";
 
 /**
  * Overview: the case board.
@@ -276,6 +277,17 @@ export default function CaseBoard() {
           </p>
         </div>
       </section>
+
+      {projectId && state.total > 0 && (
+        <ExploitWatch
+          projectId={projectId}
+          onChecked={() => {
+            // Risk follows the watch, so the figures below are asked for again.
+            swr<Overview>(key, () => api.overview(token, projectId), setData);
+            swr<Finding[]>(`findings:${projectId}`, () => api.listFindings(token, projectId), setFindings);
+          }}
+        />
+      )}
 
       {/* Where to start. */}
       <div className="grid gap-10">
