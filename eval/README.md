@@ -31,7 +31,7 @@ decisions against ground truth.
 
 So it measures the **deterministic decision layer**: given a set of signals, does
 the engine reach the right, safe conclusion? It runs offline and is fully
-reproducible, which is why it can gate CI.
+reproducible, which is why it can be run before every release.
 
 It does **not** measure the language model's quality at producing those signals
 in the first place. That is a separate question that needs live runs against

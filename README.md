@@ -1,8 +1,34 @@
-# VAPT Console
+<h1 align="center">vapt.console</h1>
 
-**An AI-assisted workspace for penetration testing — built on the premise that the AI should be assumed wrong until proven otherwise.**
+<p align="center"><b>The model is assumed wrong until the evidence says otherwise.</b><br>
+An AI-assisted workspace for penetration testing: from raw evidence and scanner output to a client-ready report.</p>
 
-VAPT Console takes a security engagement from raw evidence and scanner output, through triage, to a client-ready report. What makes it different is not that it uses an LLM: it is everything built to keep the LLM honest. Every AI-generated finding passes deterministic scoring, evidence grounding, an adversarial review pass, and prompt-injection handling before it is allowed anywhere near a report.
+<p align="center">
+<img alt="Next.js 14" src="https://img.shields.io/badge/Next.js-14-000000?logo=nextdotjs&logoColor=white">
+<img alt="React and TypeScript" src="https://img.shields.io/badge/React-TypeScript-3178C6?logo=react&logoColor=white">
+<img alt="Tailwind CSS 3" src="https://img.shields.io/badge/Tailwind_CSS-3-0EA5E9?logo=tailwindcss&logoColor=white">
+<img alt="FastAPI on Python 3.11" src="https://img.shields.io/badge/FastAPI-Python_3.11-009688?logo=fastapi&logoColor=white">
+<img alt="Supabase Postgres" src="https://img.shields.io/badge/Postgres-Supabase-3ECF8E?logo=postgresql&logoColor=white">
+<br>
+<img alt="Google sign-in" src="https://img.shields.io/badge/Sign--in-Google-4285F4?logo=google&logoColor=white">
+<img alt="Any OpenAI-compatible AI provider" src="https://img.shields.io/badge/AI-any_OpenAI--compatible-8B5CF6">
+<img alt="Frontend on Vercel" src="https://img.shields.io/badge/Vercel-frontend-000000?logo=vercel&logoColor=white">
+<img alt="API on Render" src="https://img.shields.io/badge/Render-API-6C47FF?logo=render&logoColor=white">
+<a href="eval/bench/README.md"><img alt="Benchmark: 82 cases, 0 errors" src="https://img.shields.io/badge/Benchmark-82_cases%2C_0_errors-A3E635"></a>
+<a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/License-MIT-A3E635"></a>
+</p>
+
+<p align="center">
+<a href="https://vapt-ai-assistant.vercel.app"><b>Live demo</b></a> ·
+<a href="#what-it-does">What it does</a> ·
+<a href="#how-a-finding-is-decided">How it decides</a> ·
+<a href="#architecture">Architecture</a> ·
+<a href="#getting-started">Getting started</a> ·
+<a href="#security-and-privacy">Security</a> ·
+<a href="DEPLOY.md">Deploy</a>
+</p>
+
+![The sign-in page: a fingerprint whose ridges are made of HTTP evidence, with three example findings marked on it](docs/screenshots/sign-in.jpg)
 
 > For authorized security testing only. See [Security and privacy](#security-and-privacy).
 
@@ -10,9 +36,9 @@ VAPT Console takes a security engagement from raw evidence and scanner output, t
 
 ## Why this exists
 
-Automated scanners produce mountains of results, most of them false positives. LLMs will happily invent plausible-sounding vulnerabilities. Neither is trustworthy on its own.
-
-This tool treats the model as a fast, tireless junior analyst whose every claim is checked:
+Scanners produce mountains of results, most of them false positives. AI models invent
+plausible vulnerabilities. Neither can be trusted alone. This tool treats the model as
+a fast junior analyst whose every claim is checked:
 
 | Guardrail | What it does |
 | --- | --- |
@@ -25,51 +51,89 @@ This tool treats the model as a fast, tireless junior analyst whose every claim 
 | **Input gate** | Submissions with no security-relevant structure are refused before any model call, so nothing is spent proving that non-evidence is not a vulnerability. The check keys on structure, never on tone: a rude payload is evidence, a rude sentence is not. |
 | **Deterministic verdict** | The reviewer's hedged signals are combined by a fixed rule into a status and a confidence score. Confidence is earned by signals agreeing, not by asking the model to sound certain, and genuinely ambiguous findings are held for review rather than forced. |
 
-Findings that fail any of these checks are surfaced with a verification flag instead of being quietly dressed up as facts.
+Findings that fail any of these checks carry a verification flag instead of being dressed up as facts.
 
 ---
 
-## Retest rounds, and where findings sit in an attack
+## What it does
 
-Per-finding retest data existed; a retest as an *activity* did not. A round is now
-derived from the findings themselves rather than stored separately, so it cannot
-drift out of step with what it describes. It reports coverage, the outcome tally,
-what is still outstanding, and a delta a client can read: fixed, still open,
-regressed, risk accepted.
+All screenshots show an invented shop. No client data appears in them.
 
-Two figures are deliberately separated. Remediation is measured against what was
-*retested*, not against every finding, so an incomplete round is not reported as a
-poor remediation rate. And regressions are listed first, because a finding that was
-fixed and has returned matters more than one that was never closed.
+### Overview
 
-MITRE ATT&CK mapping was one technique per weakness class, with four classes blank.
-It now carries the techniques a weakness *enables*, each with its tactic, and
-project coverage is grouped by tactic in attack-phase order rather than by
-frequency. Nothing is inferred: a class either has a mapping or returns none, since
-a guessed technique reads as authoritative and survives into a client's threat
-model. The report states plainly that web weaknesses map imperfectly onto a
-framework built for post-compromise endpoint behaviour.
+Worst findings first, what is waiting for you, and what changed in the outside world.
+The **exploit watch** checks every CVE named in an open finding each day against CISA's
+list of exploited vulnerabilities and EPSS. When one starts being exploited you get an
+alert and its findings move to Urgent. Accepted risks stay under watch.
 
-## Recognising a finding across scans
+![Overview: findings worst first, with the exploit watch below](docs/screenshots/overview.png)
 
-Importing the same scan twice used to produce two unrelated sets of findings, which
-makes the questions a vulnerability programme is actually run on unanswerable: what
-is new, what has come back, what is finally gone.
+### Import
 
-Findings now carry an identity computed from the title, CWE, normalised URL,
-parameter and method. Two things it deliberately excludes:
+Reads Burp Suite (XML), OWASP ZAP (HTML, JSON, XML), Nessus, Nmap and CSV. Findings are
+compared with what the project already holds, merged across hosts, and checked in code
+against their own request and response. In this picture a nine-issue Burp scan is
+settled without a single call to a model.
 
-- **Severity.** A finding re-rated from High to Critical is the same finding.
-  Treating it as new would erase its history at the exact moment it got worse.
-- **Volatile URL parts.** Session ids, cache busters and object ids are normalised
-  away, because otherwise a rescan looks like an entirely fresh set of findings.
+![Import: a Burp scan where code confirmed six findings and dismissed two](docs/screenshots/import.png)
 
-An import against a project reports `new`, `regressed`, `reappraised` and
-`unchanged`, and lists open findings the scan did not report. Those are never
-closed automatically: a scan that did not cover something is not evidence it is
-gone.
+### Analyzer
 
-## One triage engine, whichever model you use
+Paste raw HTTP evidence, logs or configuration. Code marks what is observably there, a
+model drafts findings from it, and each draft goes through the same checks as an import.
+
+![Analyzer: pasted evidence with leads marked line by line](docs/screenshots/analyzer.png)
+
+### Access matrix
+
+The same requests made from different accounts, side by side. You say who a page is
+meant for; code proves who got in anyway, by comparing content and not only status
+codes. This is how IDOR, missing role checks and pages open without a login are found,
+which scanners tend to miss because no single response looks wrong.
+
+![Access matrix: four accounts against eleven requests, with three breaks in red](docs/screenshots/access-matrix.png)
+
+### Findings
+
+Every finding shows its standing and what that rests on: *Proven in code*, *Two
+reviewers, cited lines*, *Set by a person*. Risk blends CVSS with EPSS and CISA KEV, and
+findings are mapped to OWASP Top 10:2025, PCI DSS 4.0, CWE and MITRE ATT&CK.
+
+![A SQL injection finding, proven in code on both affected addresses](docs/screenshots/finding.png)
+
+### Next request to send
+
+For a finding still held for review, the exact request that would prove or disprove it,
+ready for Burp Repeater. Paste the response back and code decides.
+
+![Next request to send: a request, the pasted response, and the result "This proves it"](docs/screenshots/next-request.png)
+
+### Retest now
+
+Sends the check again and says **Fixed**, **Still there**, **Can't tell** or **Can't
+reach it**. Only to hosts in the project's scope, never with a login or an attack
+payload. "Fixed" is asked for twice, and a firewall page is never read as a fix.
+
+![Retest now: both affected addresses came back fixed](docs/screenshots/retest-now.png)
+
+### Reports
+
+HTML, DOCX, PDF, XLSX and JSON. Before anything downloads, a pre-flight check lists what
+probably should not ship: findings the evidence contradicts, false positives, findings
+nobody has reviewed, findings with no score.
+
+![Reports: the pre-flight check beside the report settings](docs/screenshots/reports.png)
+
+### Also
+
+- Retest rounds with coverage, outcomes, regressions and an audit trail for every finding
+- Bring your own key for any OpenAI-compatible provider, with separate models for drafting and reviewing
+- A shared demo key with a rolling quota per user, so one visitor cannot drain it
+- Attach text evidence (TXT, LOG, JSON, HAR, CSV, XML, YAML, MD) to an analysis
+
+---
+
+## How a finding is decided
 
 The analyzer (a model reads pasted evidence) and the importer (a scanner read the
 target) used to send findings through two different review paths with different
@@ -101,7 +165,7 @@ do not pick one), and returns one of four answers:
 | `NOT APPLICABLE` | the fact is as claimed, but it is not a weakness here: CSP missing from a JSON body, HSTS over plain HTTP, a Unix timestamp |
 | `INSUFFICIENT` | the evidence does not settle it, including when the finding cannot be tied to one exchange |
 
-Twenty-two classes are covered, chosen from what scanners and models raise most:
+Twenty-three classes are covered, chosen from what scanners and models raise most:
 security headers (with the response types each one acts on), cookie attributes
 (judged on whether the bare cookie is a session cookie), CORS, reflected payloads in
 their output context, SQL injection (error-based, boolean responses that do not
@@ -111,7 +175,9 @@ authenticated responses, error disclosure, directory listings, version banners,
 private addresses, suspicious comments (credentials versus developer notes),
 timestamps, TRACE, anti-CSRF tokens (GET forms need none), CSP wildcards and
 unsafe directives, vulnerable library versions visible in the file, credentials in
-URLs, access control, session fixation and rate limiting.
+URLs, access control (from two requests, or from the access matrix), session fixation
+and rate limiting. Evidence is read the way tools write it, so Burp's own issue names
+and raw line endings reach the same checks.
 
 A settled check decides the finding with no model call. Two checks that disagree
 hold it. Silence is never refutation: an excerpt that lacks something does not
@@ -186,87 +252,78 @@ genuinely ambiguous cases are excluded and correctly held. Across 30 random seed
 the 70%-right model made 3 errors in about 1,900 decisions, all of them an
 ambiguous case decided that should have been held: none was a dismissed real
 finding or a confirmed false one. On a 57-item import the engine makes 14 review
-calls where the previous one made 53. CI fails if any model makes the engine
-confirm a false positive, dismiss a real finding or decide an ambiguous case.
+calls where the previous one made 53. The benchmark exits with an error if any
+model makes the engine confirm
+a false positive, dismiss a real finding or decide an ambiguous case.
 
 The corpus is synthetic and was written alongside the verifiers, so it measures
 the method rather than predicting field accuracy; the limits are set out in
 [eval/bench/README.md](eval/bench/README.md).
 
-## Screenshots
-
-> Add screenshots or a short screen recording here — the sign-in landing, the Overview dashboard, and the Import triage flow are the three that tell the story fastest.
-
 ---
 
-## Features
+## Retest rounds, and where findings sit in an attack
 
-**Analysis**
-- Extract structured findings from raw evidence: HTTP requests and responses, scanner output, logs, configuration, source code
-- Eight analysis modes (OWASP Top 10, API security, security headers, information disclosure, access control, report generation, false-positive check, remediation advice)
-- Attach text evidence files (TXT, LOG, JSON, HAR, CSV, XML, YAML, MD) alongside pasted input
-- Edit any extracted finding before it is committed to a project
+Per-finding retest data existed; a retest as an *activity* did not. A round is now
+derived from the findings themselves rather than stored separately, so it cannot
+drift out of step with what it describes. It reports coverage, the outcome tally,
+what is still outstanding, and a delta a client can read: fixed, still open,
+regressed, risk accepted.
 
-**Scanner import and AI triage**
-- Import Burp Suite (XML), OWASP ZAP (JSON/XML), Nessus (.nessus), Nmap (XML), and generic CSV
-- Severity normalization, asset-aware deduplication, and a deterministic noise filter, all offline
-- Triage through the same engine as the analyzer: code checks settle most findings with no model call, and the reviewer decides the rest only once it has passed known-answer checks, cited lines that check out, and been agreed with by a second review
+Two figures are deliberately separated. Remediation is measured against what was
+*retested*, not against every finding, so an incomplete round is not reported as a
+poor remediation rate. And regressions are listed first, because a finding that was
+fixed and has returned matters more than one that was never closed.
 
-**Risk and frameworks**
-- Risk prioritization blending CVSS with EPSS exploit probability and the CISA KEV catalog — priority reflects real-world exploitability, not just a severity label
-- **Exploit watch.** Every CVE named in an open finding, imported ones included, is checked daily against CISA KEV and EPSS. One that starts being exploited raises an alert and its findings move to Urgent. Accepted risks stay under watch; findings are never rewritten
-- Automatic indicative mapping to OWASP Top 10:2025, PCI DSS 4.0, CWE, and MITRE ATT&CK
-- Findings with no reliable signal stay explicitly unmapped rather than being guessed at
+MITRE ATT&CK mapping was one technique per weakness class, with four classes blank.
+It now carries the techniques a weakness *enables*, each with its tactic, and
+project coverage is grouped by tactic in attack-phase order rather than by
+frequency. Nothing is inferred: a class either has a mapping or returns none, since
+a guessed technique reads as authoritative and survives into a client's threat
+model. The report states plainly that web weaknesses map imperfectly onto a
+framework built for post-compromise endpoint behaviour.
 
-**Settling what is left**
-- **Next request to send.** For a finding held for review, the request that would prove or disprove it, built from its own evidence and ready for Burp Repeater. Paste the response back and the same code checks decide. Nothing is sent by the server, and a kind of finding no check can decide says so
+## Recognising a finding across scans
 
-- **Retest now.** Sends the check for a finding again and says fixed, still there, or can't tell. Only for claims one public page can answer (headers, cookies, CORS, redirects, banners, listings), only to hosts in the project's scope, never with a login or an attack payload. "Fixed" is asked for twice, and a block page or a login redirect is never read as a fix
+Importing the same scan twice used to produce two unrelated sets of findings, which
+makes the questions a vulnerability programme is actually run on unanswerable: what
+is new, what has come back, what is finally gone.
 
-**Access matrix**
-- The same requests made from different accounts, side by side. Reads Burp *Save items*, HAR recordings and pasted requests, one capture per account, and lines the requests up
-- Works out who got in by content, not by status code: a login form, a "not authorised" message or an empty app frame answered with 200 is not access
-- You mark who a page is meant for; any account that got in anyway is proven in code and goes on file with both answers as evidence (IDOR, missing role checks, pages open without signing in)
-- Try it with the captures in `samples/access-matrix`
+Findings now carry an identity computed from the title, CWE, normalised URL,
+parameter and method. Two things it deliberately excludes:
 
-**Workflow and reporting**
-- Multi-project workspace with per-user isolation
-- Filterable findings list with expandable detail, inline editing, multi-select bulk actions, and retest recording (outcome, retester, date, evidence, notes) across rounds
-- Export to HTML, DOCX, PDF, XLSX, and JSON, enriched with risk, framework, and retest data, over the whole project or a chosen subset of findings
-- A pre-flight check on the export itself: before a report is generated it reports what is about to ship that probably should not — findings a deterministic check contradicted, findings already marked false positive, findings carrying verification flags, findings nobody has adjudicated, and findings with no computed score. Nothing is blocked, since a tester may have good reason to include any of it, but the serious cases require a deliberate acknowledgement rather than a click that could be muscle memory
-- Aggregate dashboard across all projects: severity/status/category breakdowns, risk priorities, OWASP coverage, verification flags, and token usage
+- **Severity.** A finding re-rated from High to Critical is the same finding.
+  Treating it as new would erase its history at the exact moment it got worse.
+- **Volatile URL parts.** Session ids, cache busters and object ids are normalised
+  away, because otherwise a rescan looks like an entirely fresh set of findings.
 
-**Model configuration**
-- Two independently configurable model lanes: a fast **extraction** model and a reasoning **reviewer** model
-- Bring your own API key for any OpenAI-compatible provider (Groq, OpenRouter, OpenAI, Together, Mistral, and more)
-- Model lists are fetched live from the provider, with a per-lane connection test so misconfiguration surfaces in a second rather than three minutes into a job
-- User-supplied provider URLs are allowlisted and SSRF-checked
-- A shared server key can be offered for demo use with a per-user rolling quota, so one visitor cannot drain a free provider tier; runs on a user's own key are unmetered
+An import against a project reports `new`, `regressed`, `reappraised` and
+`unchanged`, and lists open findings the scan did not report. Those are never
+closed automatically: a scan that did not cover something is not evidence it is
+gone.
 
 ---
 
 ## Architecture
-![VAPT Console Architecture](samples/architecture.svg)
 
-The backend runs as a **persistent server**, not serverless: analysis and triage make multiple reasoning-model calls and run for minutes in background threads, which serverless platforms terminate. The frontend is static-friendly and deploys anywhere.
+![Architecture: web app on Vercel, API server on Render, Supabase Postgres, and the three outside services it contacts](samples/architecture.svg)
 
-**Multi-tenancy:** every project and finding is owned by a Google `sub`, and every query is scoped to the authenticated user. Finding operations are authorized through the parent project, so no account can read or write another's data.
+The backend is a **persistent server**, not serverless: triage makes many model calls and runs for minutes in background threads, which serverless platforms stop. The daily exploit watch runs there too.
 
----
+**Multi-tenancy.** Every project belongs to a Google account, and every query is scoped to the signed-in user. Findings are authorized through their project, so no account can read or write another's data.
 
 ## Tech stack
 
 | Layer | Choice |
 | --- | --- |
 | Frontend | Next.js 14 (App Router), React 18, TypeScript, Tailwind CSS |
-| Auth | Auth.js v5 with Google OIDC; ID tokens forwarded to the API and verified server-side |
+| Motion | GSAP and Lenis, both off when the system asks for reduced motion |
+| Auth | Auth.js v5 with Google OIDC; ID tokens verified again by the API |
 | Backend | FastAPI, Python 3.11, background worker threads |
-| Database | Supabase Postgres via psycopg3 with connection pooling |
-| LLM | Any OpenAI-compatible provider, two independently configured lanes |
+| Database | Supabase Postgres via psycopg 3 with connection pooling |
+| AI | Any OpenAI-compatible provider, two independently configured lanes |
 | Reports | python-docx, ReportLab, openpyxl |
-| Enrichment | FIRST.org EPSS, CISA KEV, NVD (standard library only) |
-
-No graphics dependencies: the landing page's animated background is a hand-written WebGL fragment shader and a canvas particle field, with graceful degradation.
+| Exploit data | FIRST.org EPSS, CISA KEV, NVD |
 
 ---
 
@@ -289,7 +346,7 @@ export VAPT_AUTH_DISABLED=true                          # dev only: explore /doc
 uvicorn main:app --reload --port 8000
 ```
 
-Run `backend/schema.sql` once in the Supabase SQL editor. Interactive API docs are at `http://localhost:8000/docs`.
+The backend creates its own tables when it starts; `backend/schema.sql` is the same schema for anyone who prefers to run it by hand. Interactive API docs are at `http://localhost:8000/docs`.
 
 ### Frontend
 
@@ -314,9 +371,12 @@ samples/nessus-scan.nessus       Nessus          -> 5 items (1 Critical)
 samples/nmap-scan.xml            Nmap XML        -> 4 open ports
 samples/generic-findings.csv     CSV             -> 6 findings
 samples/analyzer-evidence.txt    HTTP evidence for the Analyzer
+samples/burp-shop-with-evidence.xml  Burp Suite XML with full requests and responses -> 9 issues, all settled in code
+samples/access-matrix/           One capture per account for the Access page
 ```
 
-Upload a scanner file under **Import** and run AI triage: the set deliberately
+Start with `burp-shop-with-evidence.xml`, which needs no AI key. Then try the
+others under **Import** and run AI triage: that set deliberately
 mixes findings with real evidence behind them against findings that only pattern
 matched, so you can see the reviewer separate the two. See
 [samples/README.md](samples/README.md) for what each file demonstrates.
@@ -485,13 +545,13 @@ pip install -r requirements.txt -r requirements-dev.txt
 pytest
 ```
 
-619 offline unit tests covering the SSRF guard on user-supplied provider URLs,
+906 offline tests covering the SSRF guard on user-supplied provider URLs,
 every scanner parser, every verifier class, the triage engine's gates
 (calibration, citations, second review, the model record), risk and framework
-mapping, the thread isolation that keeps one user's API key out of another user's
+mapping, the retest sender's refusal of internal addresses, the access matrix, the thread isolation that keeps one user's API key out of another user's
 concurrent job, and the deterministic verdict engine. The full-pipeline benchmark
-in `eval/` runs the engine against simulated review models and gates CI. No network, database, or LLM calls: the suite runs in about a
-second. See [backend/tests/README.md](backend/tests/README.md) for what each file
+in `eval/` runs the engine against simulated review models. The suite needs no internet,
+database or model, and takes under a minute. See [backend/tests/README.md](backend/tests/README.md) for what each file
 protects and which regressions are pinned.
 
 ## Project structure
@@ -523,13 +583,15 @@ backend/
   verdict_engine.py  The decision order: code, quote, injection, reviewer,
                      history, held -- with the basis for each
 
-eval/                Full-pipeline benchmark with simulated review models (CI gate)
+eval/                Full-pipeline benchmark with simulated review models 
+
+docs/screenshots/    The pictures in this file
 
 samples/             Synthetic scanner reports and analyzer evidence
 
 frontend/
-  src/app/           App Router pages: overview, projects, analyzer, import,
-                     findings, reports, settings
+  src/app/           App Router pages: overview, analyzer, import, access,
+                     findings, retest, reports, projects, settings
   src/components/    Shell, nav, modals, finding editor, retest, toasts, visuals
   src/lib/           API client, types, preferences, project context
   src/hooks/         Background-job polling
@@ -539,10 +601,11 @@ frontend/
 
 ## Roadmap
 
+- Screenshots as evidence, carried into the report
+- Scans that resume after a server restart
+- HAR files as an import source
 - Per-user rate limiting on analysis and triage
 - Grounded automatic executive summary
-- Per-finding confidence score folding all verification signals into one number
-- HAR-to-analyzer summarizer
 - CVSS v4.0
 
 ---

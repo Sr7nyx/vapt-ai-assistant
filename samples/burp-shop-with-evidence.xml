@@ -1,0 +1,129 @@
+<?xml version="1.0"?>
+<issues burpVersion="sample">
+  <issue>
+    <serialNumber>1</serialNumber>
+    <name><![CDATA[SQL injection]]></name>
+    <host>https://shop.example.test</host>
+    <path><![CDATA[/product?id=7']]></path>
+    <severity>High</severity>
+    <confidence>Certain</confidence>
+    <issueDetail><![CDATA[The id parameter appears to be vulnerable to SQL injection.]]></issueDetail>
+    <vulnerabilityClassifications><![CDATA[<ul><li>CWE-89</li></ul>]]></vulnerabilityClassifications>
+    <requestresponse>
+      <request method="GET" base64="true"><![CDATA[R0VUIC9wcm9kdWN0P2lkPTcnIEhUVFAvMS4xDQpIb3N0OiBzaG9wLmV4YW1wbGUudGVzdA0KDQo=]]></request>
+      <response base64="true"><![CDATA[SFRUUC8xLjEgNTAwIEludGVybmFsIFNlcnZlciBFcnJvcg0KQ29udGVudC1UeXBlOiB0ZXh0L2h0bWw7IGNoYXJzZXQ9dXRmLTgNCg0KPHA+WW91IGhhdmUgYW4gZXJyb3IgaW4geW91ciBTUUwgc3ludGF4IG5lYXIgJyc3JycgYXQgbGluZSAxPC9wPg==]]></response>
+    </requestresponse>
+  </issue>
+  <issue>
+    <serialNumber>2</serialNumber>
+    <name><![CDATA[Cross-site scripting (reflected)]]></name>
+    <host>https://shop.example.test</host>
+    <path><![CDATA[/search?q=%3Cscript%3Ealert(1)%3C/script%3E]]></path>
+    <severity>High</severity>
+    <confidence>Certain</confidence>
+    <issueDetail><![CDATA[The value of q is copied into the response.]]></issueDetail>
+    <vulnerabilityClassifications><![CDATA[<ul><li>CWE-79</li></ul>]]></vulnerabilityClassifications>
+    <requestresponse>
+      <request method="GET" base64="true"><![CDATA[R0VUIC9zZWFyY2g/cT0lM0NzY3JpcHQlM0VhbGVydCgxKSUzQy9zY3JpcHQlM0UgSFRUUC8xLjENCkhvc3Q6IHNob3AuZXhhbXBsZS50ZXN0DQoNCg==]]></request>
+      <response base64="true"><![CDATA[SFRUUC8xLjEgMjAwIE9LDQpDb250ZW50LVR5cGU6IHRleHQvaHRtbDsgY2hhcnNldD11dGYtOA0KDQo8cD5SZXN1bHRzIGZvciA8c2NyaXB0PmFsZXJ0KDEpPC9zY3JpcHQ+PC9wPg==]]></response>
+    </requestresponse>
+  </issue>
+  <issue>
+    <serialNumber>3</serialNumber>
+    <name><![CDATA[Cross-origin resource sharing: arbitrary origin trusted]]></name>
+    <host>https://shop.example.test</host>
+    <path><![CDATA[/api/me]]></path>
+    <severity>High</severity>
+    <confidence>Certain</confidence>
+    <issueDetail><![CDATA[The application allows any origin with credentials.]]></issueDetail>
+    <vulnerabilityClassifications><![CDATA[<ul><li>CWE-942</li></ul>]]></vulnerabilityClassifications>
+    <requestresponse>
+      <request method="GET" base64="true"><![CDATA[R0VUIC9hcGkvbWUgSFRUUC8xLjENCkhvc3Q6IHNob3AuZXhhbXBsZS50ZXN0DQpPcmlnaW46IGh0dHBzOi8vZXZpbC5leGFtcGxlDQoNCg==]]></request>
+      <response base64="true"><![CDATA[SFRUUC8xLjEgMjAwIE9LDQpDb250ZW50LVR5cGU6IGFwcGxpY2F0aW9uL2pzb24NCkFjY2Vzcy1Db250cm9sLUFsbG93LU9yaWdpbjogaHR0cHM6Ly9ldmlsLmV4YW1wbGUNCkFjY2Vzcy1Db250cm9sLUFsbG93LUNyZWRlbnRpYWxzOiB0cnVlDQoNCnsibmFtZSI6IkFpc3lhaCJ9]]></response>
+    </requestresponse>
+  </issue>
+  <issue>
+    <serialNumber>4</serialNumber>
+    <name><![CDATA[Cross-site scripting (reflected)]]></name>
+    <host>https://shop.example.test</host>
+    <path><![CDATA[/help?topic=%3Cscript%3Ealert(1)%3C/script%3E]]></path>
+    <severity>High</severity>
+    <confidence>Tentative</confidence>
+    <issueDetail><![CDATA[The value of topic may be copied into the response.]]></issueDetail>
+    <vulnerabilityClassifications><![CDATA[<ul><li>CWE-79</li></ul>]]></vulnerabilityClassifications>
+    <requestresponse>
+      <request method="GET" base64="true"><![CDATA[R0VUIC9oZWxwP3RvcGljPSUzQ3NjcmlwdCUzRWFsZXJ0KDEpJTNDL3NjcmlwdCUzRSBIVFRQLzEuMQ0KSG9zdDogc2hvcC5leGFtcGxlLnRlc3QNCg0K]]></request>
+      <response base64="true"><![CDATA[SFRUUC8xLjEgMjAwIE9LDQpDb250ZW50LVR5cGU6IHRleHQvaHRtbDsgY2hhcnNldD11dGYtOA0KDQo8cD5ObyB0b3BpYyBjYWxsZWQgJmx0O3NjcmlwdCZndDthbGVydCgxKSZsdDsvc2NyaXB0Jmd0OzwvcD4=]]></response>
+    </requestresponse>
+  </issue>
+  <issue>
+    <serialNumber>5</serialNumber>
+    <name><![CDATA[Open redirection (reflected)]]></name>
+    <host>https://shop.example.test</host>
+    <path><![CDATA[/go?to=https://evil.example/]]></path>
+    <severity>Medium</severity>
+    <confidence>Firm</confidence>
+    <issueDetail><![CDATA[The to parameter sets the target of a redirect.]]></issueDetail>
+    <vulnerabilityClassifications><![CDATA[<ul><li>CWE-601</li></ul>]]></vulnerabilityClassifications>
+    <requestresponse>
+      <request method="GET" base64="true"><![CDATA[R0VUIC9nbz90bz1odHRwczovL2V2aWwuZXhhbXBsZS8gSFRUUC8xLjENCkhvc3Q6IHNob3AuZXhhbXBsZS50ZXN0DQoNCg==]]></request>
+      <response base64="true"><![CDATA[SFRUUC8xLjEgMzAyIEZvdW5kDQpMb2NhdGlvbjogaHR0cHM6Ly9ldmlsLmV4YW1wbGUvDQpDb250ZW50LUxlbmd0aDogMA0KDQo=]]></response>
+    </requestresponse>
+  </issue>
+  <issue>
+    <serialNumber>6</serialNumber>
+    <name><![CDATA[Cookie without HttpOnly flag set]]></name>
+    <host>https://shop.example.test</host>
+    <path><![CDATA[/account]]></path>
+    <severity>Low</severity>
+    <confidence>Certain</confidence>
+    <issueDetail><![CDATA[The session cookie does not have the HttpOnly flag set.]]></issueDetail>
+    <vulnerabilityClassifications><![CDATA[<ul><li>CWE-1004</li></ul>]]></vulnerabilityClassifications>
+    <requestresponse>
+      <request method="GET" base64="true"><![CDATA[R0VUIC9hY2NvdW50IEhUVFAvMS4xDQpIb3N0OiBzaG9wLmV4YW1wbGUudGVzdA0KDQo=]]></request>
+      <response base64="true"><![CDATA[SFRUUC8xLjEgMjAwIE9LDQpDb250ZW50LVR5cGU6IHRleHQvaHRtbDsgY2hhcnNldD11dGYtOA0KU2V0LUNvb2tpZTogc2Vzc2lvbmlkPWRlbW87IFBhdGg9LzsgU2VjdXJlDQoNCjwhZG9jdHlwZSBodG1sPjxodG1sPjxoZWFkPjx0aXRsZT5Ob3J0aHdpbmQgU2hvcDwvdGl0bGU+PC9oZWFkPjxib2R5PjxoMT5Ob3J0aHdpbmQgU2hvcDwvaDE+PC9ib2R5PjwvaHRtbD4=]]></response>
+    </requestresponse>
+  </issue>
+  <issue>
+    <serialNumber>7</serialNumber>
+    <name><![CDATA[Content Security Policy (CSP) Header Not Set]]></name>
+    <host>https://shop.example.test</host>
+    <path><![CDATA[/api/cart]]></path>
+    <severity>Medium</severity>
+    <confidence>Certain</confidence>
+    <issueDetail><![CDATA[No Content-Security-Policy header was found.]]></issueDetail>
+    <vulnerabilityClassifications><![CDATA[<ul><li>CWE-693</li></ul>]]></vulnerabilityClassifications>
+    <requestresponse>
+      <request method="GET" base64="true"><![CDATA[R0VUIC9hcGkvY2FydCBIVFRQLzEuMQ0KSG9zdDogc2hvcC5leGFtcGxlLnRlc3QNCg0K]]></request>
+      <response base64="true"><![CDATA[SFRUUC8xLjEgMjAwIE9LDQpDb250ZW50LVR5cGU6IGFwcGxpY2F0aW9uL2pzb24NCg0KeyJpdGVtcyI6W119]]></response>
+    </requestresponse>
+  </issue>
+  <issue>
+    <serialNumber>8</serialNumber>
+    <name><![CDATA[Missing X-Frame-Options header]]></name>
+    <host>https://shop.example.test</host>
+    <path><![CDATA[/checkout]]></path>
+    <severity>Medium</severity>
+    <confidence>Certain</confidence>
+    <issueDetail><![CDATA[The page can be framed.]]></issueDetail>
+    <vulnerabilityClassifications><![CDATA[<ul><li>CWE-1021</li></ul>]]></vulnerabilityClassifications>
+    <requestresponse>
+      <request method="GET" base64="true"><![CDATA[R0VUIC9jaGVja291dCBIVFRQLzEuMQ0KSG9zdDogc2hvcC5leGFtcGxlLnRlc3QNCg0K]]></request>
+      <response base64="true"><![CDATA[SFRUUC8xLjEgMjAwIE9LDQpDb250ZW50LVR5cGU6IHRleHQvaHRtbDsgY2hhcnNldD11dGYtOA0KQ29udGVudC1TZWN1cml0eS1Qb2xpY3k6IGRlZmF1bHQtc3JjICdzZWxmJzsgZnJhbWUtYW5jZXN0b3JzICdub25lJw0KDQo8IWRvY3R5cGUgaHRtbD48aHRtbD48aGVhZD48dGl0bGU+Tm9ydGh3aW5kIFNob3A8L3RpdGxlPjwvaGVhZD48Ym9keT48aDE+Tm9ydGh3aW5kIFNob3A8L2gxPjwvYm9keT48L2h0bWw+]]></response>
+    </requestresponse>
+  </issue>
+  <issue>
+    <serialNumber>9</serialNumber>
+    <name><![CDATA[Directory listing]]></name>
+    <host>https://shop.example.test</host>
+    <path><![CDATA[/files/]]></path>
+    <severity>Medium</severity>
+    <confidence>Firm</confidence>
+    <issueDetail><![CDATA[The server returns a list of files.]]></issueDetail>
+    <vulnerabilityClassifications><![CDATA[<ul><li>CWE-548</li></ul>]]></vulnerabilityClassifications>
+    <requestresponse>
+      <request method="GET" base64="true"><![CDATA[R0VUIC9maWxlcy8gSFRUUC8xLjENCkhvc3Q6IHNob3AuZXhhbXBsZS50ZXN0DQoNCg==]]></request>
+      <response base64="true"><![CDATA[SFRUUC8xLjEgMjAwIE9LDQpDb250ZW50LVR5cGU6IHRleHQvaHRtbDsgY2hhcnNldD11dGYtOA0KDQo8aHRtbD48aGVhZD48dGl0bGU+SW5kZXggb2YgL2ZpbGVzPC90aXRsZT48L2hlYWQ+PGJvZHk+PGEgaHJlZj0iLi4vIj5QYXJlbnQgRGlyZWN0b3J5PC9hPjxhIGhyZWY9ImJhY2t1cC56aXAiPmJhY2t1cC56aXA8L2E+PC9ib2R5PjwvaHRtbD4=]]></response>
+    </requestresponse>
+  </issue>
+</issues>

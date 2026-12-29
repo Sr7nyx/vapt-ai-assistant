@@ -11,8 +11,9 @@ pip install -r requirements.txt -r requirements-dev.txt
 pytest
 ```
 
-No network, no database, and no LLM calls: DNS is stubbed, and every fixture is
-inline in the test file. The suite runs in about a second. **425 tests.**
+No internet, no database, and no LLM calls: DNS is stubbed, and every fixture is
+inline in the test file. The suite takes under a minute, most of it waiting on
+purpose for servers that answer slowly. **906 tests.**
 
 ## What each file covers
 
@@ -35,6 +36,11 @@ inline in the test file. The suite runs in about a second. **425 tests.**
 | `test_verifiers_classes.py` | The classes scanners raise most: header applicability, cookie session-ness, version banners (including the scanner's captured string), private addresses, comments, timestamps, SQL injection by error, boolean and measured delay, redirects to another host, TRACE, CSRF forms, CSP directives, library versions, credentials in URLs, binding by quote | NOT APPLICABLE is the answer that matters: the scanner was right that CSP is absent and wrong that it matters on a JSON body. Also pins that class detection reads the title, not the description, after a CSP-wildcard finding was refuted as a missing-header claim because its boilerplate said "no header". |
 | `test_triage_pipeline.py` | The triage engine's gates: code settles first, known-answer checks before any model decision, checked citations, a second review before a model decides alone, the model's record, injection, merged findings trimmed to the hosts they stand on | Each gate is the defence against one way a review model fails: agreeing with everything, doubting everything, citing lines that do not exist, or being right by luck for one run. |
 | `test_verdict_engine.py` | The decision order and its guarantees: a checked fact outranks an opinion, an opinion alone decides nothing, a dismissal needs two reviews, history never dismisses above Low | Dismissing a real vulnerability is the error a security tool must not make, so it costs more proof than confirming. |
+| `test_wire_format.py` | Evidence as real tools write it: CRLF line endings, HTTP/2, cut-off bodies, Burp's own issue names | The labelled corpus used plain line endings, so a parser that lost every request in a real Burp export went unnoticed, and a true CORS finding read as disproven. The whole corpus now runs both ways. |
+| `test_exploit_watch.py` | What raises an alert, what does not, and what a dead feed does | "Unknown today" must never read as "no longer exploited". |
+| `test_next_request.py` | Each suggested request, answered once by a vulnerable server and once by a safe one | A suggestion is only useful if its answer settles the claim, and an expired session must never settle it. |
+| `test_retest_now.py` | Which addresses and requests are refused, and how each reply is read, against a real local server | This is the only code that contacts a tested site. It must not reach inward, and must not call a block page a fix. |
+| `test_access_matrix.py` | Who got in, by content: login forms, refusals and app frames answered with 200 | Counting a 200 as access invents findings; missing one loses the finding scanners cannot see. |
 | `test_audit.py` | Field diffing, value clipping, and that a failing audit write cannot break the operation it records | Findings are mutable and the engine writes to them automatically; a trail that misses changes, or that takes the edit down with it when it fails, is worse than none. |
 | `test_audit_actor.py` | Actor formatting, annotation stripping, and capture of the engine's rationale | Display-only annotations must never reach the database, and the engine's reasoning has to survive the commit or there is no answer to "why is this Confirmed?". |
 | `test_input_guard.py` | A labelled corpus of things that must pass and must be refused, including the same rude string accepted inside a payload and refused on its own | The filter keys on structure, not tone. A version that rejected hostile strings would refuse real proof-of-concept evidence, and a version that accepted anything would spend two model calls proving that "hello" is not a vulnerability. |
@@ -69,7 +75,7 @@ Bugs found while writing these tests, now pinned so they cannot return quietly:
 ## The evaluation harness
 
 The primary evaluation is the full-pipeline benchmark in `eval/bench/` (see its
-README): the engine on labelled evidence with simulated review models, gating CI on
+README): the engine on labelled evidence with simulated review models, failing on
 zero false confirmations, dismissed real findings and decided ambiguous cases. The
 section below describes the older decision-layer set, now kept as the invariant that
 bare opinions decide nothing.

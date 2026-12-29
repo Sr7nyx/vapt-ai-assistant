@@ -32,6 +32,8 @@ export type LiveFinding = {
   lines: number[];
   verify?: string;
   reviewing?: boolean;
+  /** Whether the model replied when asked; unset when it was never asked. */
+  answered?: boolean;
   verdict?: string;
 };
 
@@ -142,6 +144,7 @@ export function runState(job: Job | null): RunState {
         if (f) {
           f.reviewing = false;
           f.verdict = arguedLabel(String(e.verdict || ""));
+          f.answered = !!e.verdict;
         }
         break;
       }
@@ -214,7 +217,15 @@ export function leadToFinding(lead: Lead, defaults: Record<string, string>): Rec
 
 // --- Import triage ------------------------------------------------------------------
 
-export type TriageItem = { queued?: boolean; skipped?: string; verify?: string; reviewing?: boolean; verdict?: string };
+export type TriageItem = {
+  queued?: boolean;
+  skipped?: string;
+  verify?: string;
+  reviewing?: boolean;
+  /** Whether the model replied when asked; unset when it was never asked. */
+  answered?: boolean;
+  verdict?: string;
+};
 
 export type TriageState = {
   stages: { verify: StageState; review: StageState };
@@ -271,6 +282,7 @@ export function triageState(job: Job | null): TriageState {
       case "review":
         item(i).reviewing = false;
         item(i).verdict = arguedLabel(String(e.verdict || ""));
+        item(i).answered = !!e.verdict;
         break;
       case "decided":
         item(i).verdict = decidedLabel(String(e.status || ""));

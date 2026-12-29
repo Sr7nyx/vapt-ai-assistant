@@ -124,6 +124,20 @@ def _maybe_b64(el):
     return raw
 
 
+def _clip(message, body_limit):
+    """An HTTP message with its head whole and a long body cut, and marked as cut.
+
+    Line endings are made plain first: Burp stores the message as it was on the wire.
+    The mark matters as much as the cut, since the checks take a missing string as
+    proof of absence only in a body they were given in full.
+    """
+    message = message.replace("\r\n", "\n")
+    head, sep, body = message.partition("\n\n")
+    if len(body) > body_limit:
+        body = f"{body[:body_limit]}\n[excerpt: {body_limit:,} of {len(body):,} chars]"
+    return (head[:6000] + sep + body).strip()
+
+
 def _candidate(**kw):
     base = {
         "title": "", "severity": "Informational", "cwe": "", "cvss": "",
@@ -163,10 +177,10 @@ def parse_burp(root):
             if rr is not None:
                 req = _maybe_b64(rr.find("request"))
                 if req:
-                    evidence = (evidence + "\n\n--- Request ---\n" + req[:2500]).strip()
+                    evidence = (evidence + "\n\n--- Request ---\n" + _clip(req, 2500)).strip()
                 resp = _maybe_b64(rr.find("response"))
                 if resp:
-                    evidence = (evidence + "\n\n--- Response (head) ---\n" + resp[:1500]).strip()
+                    evidence = (evidence + "\n\n--- Response (head) ---\n" + _clip(resp, 4000)).strip()
 
             # Burp reports the CWE in vulnerabilityClassifications; check it first,
             # then fall back to the prose fields.

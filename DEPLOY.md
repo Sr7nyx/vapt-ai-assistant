@@ -41,7 +41,7 @@ The same Client ID is used by both the frontend (to log in) and the backend (to 
 ## 2. Supabase (Postgres)
 
 1. Create a new Supabase project (pick a strong DB password).
-2. Open the **SQL Editor**, paste the contents of `backend/schema.sql`, and run it.
+2. Nothing to run: the backend creates its tables when it first starts. (`backend/schema.sql` is the same schema, if you prefer to run it yourself in the **SQL Editor**.)
 3. **Project Settings -> Database -> Connection string**. Use the **Transaction pooler** (host ends in `pooler.supabase.com`, port **6543**). It looks like:
    ```
    postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:6543/postgres

@@ -34,7 +34,7 @@ from urllib.parse import urlparse, parse_qs
 
 # A request line: METHOD SP target SP HTTP/x
 _REQUEST_LINE = re.compile(
-    r"^[ \t]*(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|TRACE|CONNECT)[ \t]+(\S+)[ \t]+HTTP/(\d(?:\.\d)?)[ \t]*$",
+    r"^[ \t]*(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|TRACE|CONNECT)[ \t]+(\S+)[ \t]+HTTP/(\d(?:\.\d)?)[ \t\r]*$",
     re.I | re.M,
 )
 _STATUS_LINE = re.compile(r"^[ \t]*HTTP/(\d(?:\.\d)?)[ \t]+(\d{3})", re.I | re.M)

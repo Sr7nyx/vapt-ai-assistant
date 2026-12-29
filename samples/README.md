@@ -14,6 +14,7 @@ Upload any of these under **Import**, then run AI triage before committing.
 
 | File | Format | Parses to | Notes |
 | --- | --- | --- | --- |
+| `burp-shop-with-evidence.xml` | Burp Suite XML | 9 issues | Full requests and responses, so code settles all of them with no AI key: 6 real, 2 disproven, 1 not applicable |
 | `burp-suite-report.xml` | Burp Suite XML | 5 candidates | 2 High, 1 Medium, 1 Low, 1 informational |
 | `zap-report.json` | OWASP ZAP JSON | 5 alerts | 2 High, 1 Medium, 1 Low, 1 informational |
 | `nessus-scan.nessus` | Nessus | 5 items | 1 Critical (CVE-2022-3602), 2 filtered as noise |

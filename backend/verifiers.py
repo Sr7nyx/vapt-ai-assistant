@@ -70,7 +70,7 @@ SECURITY_HEADERS = {
 }
 
 _MISSING_WORDS = re.compile(
-    r"\b(missing|absent|not\s+set|not\s+present|no\b|lacks?|without|fails?\s+to\s+set)\b", re.I
+    r"\b(missing|absent|not\s+set|not\s+present|not\s+enforced|no\b|lacks?|without|fails?\s+to\s+set)\b", re.I
 )
 
 
@@ -176,6 +176,9 @@ def verify_missing_header(finding, ex):
         return _result(NOT_APPLICABLE, "missing_header",
                        "HSTS is ignored on a plain-HTTP response, so its absence here is not a weakness. "
                        "The header belongs on the HTTPS origin.", ex)
+    if target == "strict-transport-security" and values and re.search(r"max-age\s*=\s*\"?0+\b", values[0]):
+        return _result(CONFIRMED, "missing_header",
+                       f"{name} is sent with max-age=0, which tells browsers to forget it.", ex, f"{name}: {values[0]}")
     if values:
         return _result(REFUTED, "missing_header",
                        f"{name} is claimed missing but is present on this response.",
@@ -318,6 +321,13 @@ def verify_cors(finding, ex):
         return _result(INSUFFICIENT, "cors",
                        "The request's Origin is echoed back, but credentials are not enabled, so only "
                        "public data is readable.", ex, f"Origin: {sent[0]} -> {origin[0]}")
+    own = ((em.request_header(ex, "host") or [""])[0]).split(":")[0].lower()
+    allowed = re.sub(r"^\w+://", "", origin[0].strip()).split(":")[0].lower()
+    if not sent and (not own or allowed != own):
+        # Without the Origin that was sent, an echo and a fixed value look the same.
+        return _result(INSUFFICIENT, "cors",
+                       f"The response allows {origin[0].strip()[:80]}, but the request does not show which Origin was "
+                       "sent, so this may be a fixed value or an echo.", ex, origin[0])
     if sent or re.search(r"wildcard|arbitrary|any origin|reflect|misconfig", title):
         return _result(REFUTED, "cors",
                        "A permissive policy is claimed, but this response allows a fixed origin and neither "
@@ -355,8 +365,8 @@ def _context_of(body, payload):
 
 def verify_reflection(finding, ex):
     title = _claim(finding)
-    if not re.search(r"\b(reflect\w*|xss|cross[- ]site scripting)\b", title):
-        return None
+    if not re.search(r"\b(reflect\w*|xss|cross[- ]site scripting)\b", title) or "redirect" in title:
+        return None         # Burp's "Open redirection (reflected)" is about where a redirect goes.
 
     req = ex.get("request") or {}
     resp = ex.get("response") or {}
@@ -568,7 +578,7 @@ def verify_open_redirect(finding, ex):
     caller supplied ended up in Location, and a response alone cannot answer that.
     """
     title = _claim(finding)
-    if not re.search(r"\b(open redirect|unvalidated redirect|url redirection)\b", title):
+    if not re.search(r"\b(open redirect(ion)?|unvalidated redirect|url redirection)\b", title) or "dom-based" in title:
         return None
 
     resp = ex.get("response") or {}
@@ -1193,7 +1203,7 @@ def verify_vulnerable_library(finding, ex):
     the mapping from version to CVE is the scanner's (and is checked by the
     enrichment step against NVD/KEV, not here)."""
     title = _claim(finding)
-    if not re.search(r"vulnerable (js|javascript) library|vulnerable component|outdated (js |javascript )?library|"
+    if not re.search(r"vulnerable (js|javascript) (library|dependency)|vulnerable component|outdated (js |javascript )?library|"
                      r"retire\.js|known vulnerabilit", title):
         return None
     info = scanner_field(finding, "Other info") + " " + str(finding.get("description") or "")
@@ -1306,6 +1316,17 @@ def _combine(results):
     return INSUFFICIENT
 
 
+def _whole_or_marked(evidence):
+    """Evidence as stored, with the mark that Burp imports made before December 2026
+    are missing: their responses were cut at 1,500 characters without saying so, and
+    a string past the cut would read as absent."""
+    text = str(evidence or "")
+    _, sep, response = text.rpartition("--- Response (head) ---\n")
+    if sep and 1450 <= len(response) <= 1500 and not _EXCERPT_MARKER.search(response):
+        text += "\n[excerpt: 1,500 of more chars]"
+    return text
+
+
 def verify_finding(finding, raw_input=""):
     """Check a finding against the exchange it is about.
 
@@ -1328,8 +1349,8 @@ def verify_finding(finding, raw_input=""):
         before = verify_finding(dict(finding, evidence=earlier), raw_input)
         return before if before and before["status"] in SETTLED else asked or before
     text = "\n\n".join(
-        t for t in (str(finding.get("evidence") or ""), str(raw_input or "")) if t.strip()
-    )
+        t for t in (_whole_or_marked(finding.get("evidence")), str(raw_input or "")) if t.strip()
+    ).replace("\r\n", "\n")
     exchanges = em.parse_exchanges(text)
     results = []
 

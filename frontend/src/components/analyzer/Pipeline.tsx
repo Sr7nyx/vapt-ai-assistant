@@ -197,6 +197,17 @@ export default function Pipeline({
 
 // --- Rows for the analyzer -------------------------------------------------------
 
+/** How many the model answered, and how many it was asked about in vain. What code
+ *  settled was never asked, and a request that failed is not an argument. */
+function askedOf(items: { answered?: boolean }[]) {
+  return { answered: items.filter((x) => x.answered === true).length, silent: items.filter((x) => x.answered === false).length };
+}
+
+function arguedText({ answered, silent }: { answered: number; silent: number }, noun: string): string {
+  if (!answered && silent) return `The model did not answer for ${plural(silent, noun)}, so nothing was argued`;
+  return [answered && `${plural(answered, noun)} argued`, silent && `${silent} got no answer`].filter(Boolean).join(" \u00b7 ");
+}
+
 export function analyzeRows(run: RunState, lanes: Record<string, LaneInfo> | null): PipeRow[] {
   const detail = (k: string): string => {
     switch (k) {
@@ -222,10 +233,10 @@ export function analyzeRows(run: RunState, lanes: Record<string, LaneInfo> | nul
       }
       case "review": {
         const total = run.findings.length;
-        const v = run.findings.filter((f) => f.verdict !== undefined).length;
+        const asked = askedOf(run.findings);
         const busy = run.findings.filter((f) => f.reviewing).length;
-        if (run.stages.review === "active") return `${v} of ${total} argued${busy ? ` \u00b7 ${busy} in progress` : ""}`;
-        return v ? `${v} argued` : "";
+        if (run.stages.review === "active") return `${asked.answered + asked.silent} of ${total} argued${busy ? ` \u00b7 ${busy} in progress` : ""}`;
+        return arguedText(asked, "finding");
       }
       case "coverage":
         return run.uncovered === null
@@ -266,7 +277,7 @@ export function triageRows(opts: {
   const verified = Object.values(tri.items).filter((x) => x.verify !== undefined);
   const c = verified.filter((x) => x.verify === "CONFIRMED").length;
   const r = verified.filter((x) => x.verify === "REFUTED").length;
-  const argued = Object.values(tri.items).filter((x) => x.verdict !== undefined).length;
+  const asked = askedOf(Object.values(tri.items));
   const busy = Object.values(tri.items).filter((x) => x.reviewing).length;
   return [
     {
@@ -308,8 +319,10 @@ export function triageRows(opts: {
       took: tri.ms.review,
       detail: tri.queue
         ? tri.stages.review === "active"
-          ? `${argued} of ${tri.queue.length} argued${busy ? ` \u00b7 ${busy} in progress` : ""}`
-          : `${plural(argued, "candidate")} argued \u00b7 ${tri.skippedCount} set aside`
+          ? `${asked.answered + asked.silent} of ${tri.queue.length} argued${busy ? ` \u00b7 ${busy} in progress` : ""}`
+          : !tri.queue.length
+          ? "Not needed: nothing was left for a model to argue"
+          : [arguedText(asked, "candidate"), tri.skippedCount && `${tri.skippedCount} set aside`].filter(Boolean).join(" \u00b7 ")
         : "A second model argues each actionable candidate",
     },
     {
