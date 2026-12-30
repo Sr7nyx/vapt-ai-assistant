@@ -1015,15 +1015,20 @@ html[data-motion="reduced"] .reading-zone::after { animation: none; display: non
   .day-rule.is-listed::-webkit-slider-thumb { background: #f2565c; }
   .day-rule.is-listed::-moz-range-thumb { background: #f2565c; }
 
-  .close-print {
-    @apply absolute pointer-events-none;
-    right: -12vw; top: -18vw; width: min(74vw, 1100px); aspect-ratio: 1100 / 1320;
-    background: url("/latent-print.webp") center / contain no-repeat;
-    opacity: 0.34;
-    transform: rotate(14deg);
-    mask-image: linear-gradient(80deg, transparent 12%, #000 62%);
+  /* The file drawn over the sign-in screen (CaseFile). Its edge is a printed label,
+     the one light surface on the page, so it is seen without being looked for. */
+  .file-lip {
+    @apply sticky bottom-0 z-20 flex items-center h-[52px] bg-bone text-[#141614] text-[15px];
+    box-shadow: 0 -18px 40px rgba(0, 0, 0, 0.45);
+    transition: background-color 150ms var(--ease-out);
   }
-  @media (max-width: 1023px) { .close-print { width: 130vw; right: -62vw; top: -24vw; opacity: 0.2; } }
+  .file-lip:hover { background-color: #f6f3ea; }
+  .file-lip:focus-visible { outline-offset: -5px; outline-color: #141614; }
+  .file-body { @apply relative z-10; background: #0b0d0c; box-shadow: 0 24px 50px rgba(0, 0, 0, 0.6); border-bottom: 1px solid #e9e6dc; }
+  .file-arrow { animation: fileArrow 2.4s var(--ease-instrument) infinite; }
+  @keyframes fileArrow { 0%, 55%, 100% { transform: translateY(-2px); } 75% { transform: translateY(4px); } }
+  html[data-motion="reduced"] .file-arrow { animation: none; }
+  @media (prefers-reduced-motion: reduce) { html[data-motion="system"] .file-arrow { animation: none; } }
   html[data-motion="reduced"] .q-line::after,
   html[data-motion="reduced"] .q-ask,
   html[data-motion="reduced"] .q-node { transition: none; }

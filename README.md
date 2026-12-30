@@ -30,11 +30,12 @@ An AI-assisted workspace for penetration testing: from raw evidence and scanner 
 
 ![The sign-in page: a fingerprint whose ridges are made of HTTP evidence, with three example findings marked on it](docs/screenshots/sign-in.jpg)
 
-Below it the page lets a visitor try four pieces of the product on an invented shop. Every
+Scrolling draws a file across it where a visitor can try four pieces of the product on an
+invented shop, then lifts it away to the same screen. Every
 outcome shown there is what the engine returns, and a test
 ([`test_signin_proof.py`](backend/tests/test_signin_proof.py)) fails if the two ever differ.
 
-![The sign-in page further down: four questions, with the access matrix showing that Bob can open an order meant only for Alice](docs/screenshots/sign-in-questions.jpg)
+![Four questions to try on the sign-in page, with the access matrix showing that Bob can open an order meant only for Alice](docs/screenshots/sign-in-questions.jpg)
 
 > For authorized security testing only. See [Security and privacy](#security-and-privacy).
 

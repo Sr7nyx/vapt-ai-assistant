@@ -1,5 +1,6 @@
 "use client";
 import { CSSProperties, useEffect, useRef, useState } from "react";
+import CaseFile from "./CaseFile";
 import LatentField from "./LatentField";
 import LatentPrint, { PrintHold } from "./LatentPrint";
 import SignInActions from "./SignInActions";
@@ -20,9 +21,8 @@ import { CASES, STEPS, SignInCase } from "@/lib/signinCases";
  * of the three to follow, on the print or under it; the default is the one the
  * scanner got wrong, because that is the headline happening.
  *
- * The first screen stops just short of the window, so the next heading shows and
- * says there is more: SignInProof (use a piece of the product), SignInClose (the
- * measurement and the way in again).
+ * There is one sign-in screen. The questions (SignInProof) are a file drawn up over
+ * it and lifted away again, which is CaseFile's job.
  */
 
 const TONE: Record<SignInCase["standing"], { text: string; node: string }> = {
@@ -53,8 +53,9 @@ export default function SignInGate() {
   };
 
   return (
-    <>
-    <div className="relative w-full overflow-hidden">
+    <CaseFile
+      screen={
+    <div className="relative w-full overflow-hidden bg-bg">
       {/* The room stays behind the print: faint, and dark where the print and the
           words are, so there is one set of ridges to look at. */}
       <div className="absolute inset-0 opacity-60">
@@ -68,8 +69,8 @@ export default function SignInGate() {
         }}
       />
 
-      <div className="relative z-10 min-h-[calc(100svh-48px)] flex flex-col w-full max-w-[1440px] mx-auto px-6 lg:px-10">
-        <header className="flex items-center justify-between gap-6 h-16 shrink-0">
+      <div className="relative z-10 min-h-[100svh] flex flex-col w-full pb-[52px] max-w-[1440px] mx-auto px-6 lg:px-10">
+        <header className="flex items-center justify-between gap-6 h-16 [@media(min-width:1024px)_and_(max-height:740px)]:h-12 shrink-0">
           {/* The old eyebrow's words now say what the product is, beside its name. */}
           <div className="flex items-baseline gap-3 min-w-0">
             <span className="text-[16px] font-bold tracking-[-0.01em]" translate="no">
@@ -77,19 +78,16 @@ export default function SignInGate() {
             </span>
             <span className="hidden sm:inline text-[13px] text-muted truncate">AI-assisted vulnerability analysis</span>
           </div>
-          <div className="hidden sm:flex items-center gap-6">
-            <a href="#questions" className="text-[13px] font-medium underline-offset-4 hover:underline">What it does</a>
-            <SourceFooter />
-          </div>
+          <SourceFooter className="hidden sm:flex" />
         </header>
 
-        <div className="flex-1 flex items-center py-8 lg:py-6">
+        <div className="flex-1 flex items-center py-8 lg:py-6 [@media(min-width:1024px)_and_(max-height:740px)]:py-2">
           <div className="w-full grid lg:grid-cols-[minmax(0,1fr)_auto] gap-x-12 gap-y-14 items-center">
             <div className="min-w-0">
               {/* The assumption recedes, the condition stands. The accent is kept for
                   what is live: the way in, and what the loupe finds. */}
               <h1
-                className="float-in text-[40px] sm:text-[56px] xl:text-[68px] [@media(min-width:1024px)_and_(max-height:800px)]:text-[54px] leading-[0.98] font-bold tracking-[-0.038em] mb-7 [@media(min-width:1024px)_and_(max-height:800px)]:mb-5 max-w-[13ch] text-balance"
+                className="float-in text-[40px] sm:text-[56px] xl:text-[68px] [@media(min-width:1024px)_and_(max-height:800px)]:text-[54px] [@media(min-width:1024px)_and_(max-height:740px)]:text-[46px] leading-[0.98] font-bold tracking-[-0.038em] mb-7 [@media(min-width:1024px)_and_(max-height:800px)]:mb-5 max-w-[13ch] text-balance"
                 style={{ animationDelay: "40ms", fontStretch: "108%" }}
               >
                 <span className="text-text/45">The model is assumed wrong</span> until the evidence says otherwise.
@@ -120,7 +118,7 @@ export default function SignInGate() {
 
             {/* Sized by the window's height as well as its width, so the whole print
                 is on screen beside the claim. */}
-            <div className="mx-auto lg:mx-0 w-full max-w-[400px] lg:w-[min(500px,38vw,calc((100vh-392px)*0.84))] lg:max-w-none lg:min-w-[300px] xl:mr-[212px]">
+            <div className="mx-auto lg:mx-0 w-full max-w-[400px] lg:w-[min(500px,38vw,calc((100vh-392px)*0.84))] lg:max-w-none lg:min-w-[280px] xl:mr-[212px]">
               {/* A click or tap turns the whole print into its evidence and back: on a
                   touch screen it is the only way to see it. */}
               <div onClick={(e) => !(e.target as HTMLElement).closest("button") && holdFor(hold === "all" ? null : "all")}>
@@ -144,8 +142,8 @@ export default function SignInGate() {
         {/* One finding, followed. The six steps are the page's dividing rule, in the
             diamonds and line of the bar inside the app, and what is written under
             each is what happened to this finding there. */}
-        <section className="shrink-0 pb-8 [@media(min-width:1024px)_and_(max-height:800px)]:pb-5" aria-label="Follow a finding from scan to report">
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-3 mb-5">
+        <section className="shrink-0 pb-8 [@media(min-width:1024px)_and_(max-height:800px)]:pb-5 [@media(min-width:1024px)_and_(max-height:740px)]:pb-3" aria-label="Follow a finding from scan to report">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-3 mb-5 [@media(min-width:1024px)_and_(max-height:740px)]:mb-3">
             <div className="flex gap-1.5" role="group" aria-label="Choose a finding">
               {CASES.map((c, i) => (
                 <button
@@ -202,8 +200,10 @@ export default function SignInGate() {
         </section>
       </div>
     </div>
-    <SignInProof />
-    <SignInClose />
-    </>
+      }
+    >
+      <SignInProof />
+      <SignInClose />
+    </CaseFile>
   );
 }

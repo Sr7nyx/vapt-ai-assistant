@@ -316,9 +316,9 @@ export default function SignInProof() {
   }, []);
 
   return (
-    <section ref={root} id="questions" aria-labelledby="questions-title" className="relative border-t border-border/70">
+    <section ref={root} id="questions" aria-labelledby="questions-title" className="relative">
       <div className="w-full max-w-[1440px] mx-auto px-6 lg:px-10">
-        <h2 id="questions-title" className="pt-5 text-[15px] text-muted">
+        <h2 id="questions-title" className="sr-only">
           Four questions every finding has to answer
         </h2>
         <div className="lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-x-16">
