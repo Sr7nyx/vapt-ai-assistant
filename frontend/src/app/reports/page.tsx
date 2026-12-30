@@ -47,7 +47,6 @@ type Issue = {
   /** The check, stated as what passing means. */
   check: string;
   label: string;
-  detail: string;
   findings: Finding[];
   tone: "danger" | "warn";
 };
@@ -143,10 +142,8 @@ export default function ReportsPage() {
     const all: Issue[] = [
       {
         key: "refuted",
-        check: "Nothing the evidence contradicts",
+        check: "Evidence agrees",
         label: "contradicted by the evidence",
-        detail:
-          "A deterministic check found the evidence contradicts the claim. Shipping these is how a report loses a client's trust.",
         findings: refuted,
         tone: "danger",
       },
@@ -154,32 +151,27 @@ export default function ReportsPage() {
         key: "false-positive",
         check: "No false positives",
         label: "marked false positive",
-        detail: "Already adjudicated as not real. Usually excluded from a client deliverable.",
         findings: falsePositive,
         tone: "danger",
       },
       {
         key: "flagged",
-        check: "No verification flags",
-        label: "carry verification flags",
-        detail:
-          "Unverified or contradicted evidence, severity disagreement, or prompt-injection indicators in the source.",
+        check: "No open flags",
+        label: "flagged",
         findings: flagged,
         tone: "warn",
       },
       {
         key: "unadjudicated",
-        check: "Every finding adjudicated",
+        check: "Every finding reviewed",
         label: "not yet reviewed",
-        detail: "Still at Need Review or Draft. Nobody has confirmed these are real.",
         findings: unadjudicated,
         tone: "warn",
       },
       {
         key: "no-cvss",
         check: "Every finding scored",
-        label: "have no CVSS vector",
-        detail: "They will appear without a computed score, which reads as an omission in a report.",
+        label: "without a CVSS score",
         findings: noCvss,
         tone: "warn",
       },
@@ -194,18 +186,13 @@ export default function ReportsPage() {
 
   useEffect(() => setAcknowledged(false), [sevF, statusF, sel.count]);
 
-  const head = (
-    <PageHead title="Reports">
-      The one artefact a client reads. Before anything downloads, the selection is checked against the work the rest of the
-      console did: what the evidence contradicts, what nobody reviewed, what has no score.
-    </PageHead>
-  );
+  const head = <PageHead title="Reports" />;
 
   if (!projectId) {
     return (
       <div className="grid gap-8">
         {head}
-        <p className="text-[14px] text-muted">Pick a project in the bar above to build its report.</p>
+        <p className="text-[14px] text-muted">Pick a project above.</p>
       </div>
     );
   }
@@ -230,7 +217,7 @@ export default function ReportsPage() {
       return;
     }
     if (needsAck && !acknowledged) {
-      notify("Confirm the flagged findings below before exporting.", "error");
+      notify("Tick the confirmation before exporting.", "error");
       return;
     }
     setBusy(fmt);
@@ -262,7 +249,7 @@ export default function ReportsPage() {
     detail:
       c.findings.length === 0
         ? "Passed"
-        : `${c.findings.length} finding${c.findings.length === 1 ? "" : "s"} ${c.label}. ${c.detail}`,
+        : `${c.findings.length} finding${c.findings.length === 1 ? "" : "s"} ${c.label}`,
     extra:
       c.findings.length > 0 ? (
         <span className="block mt-1 text-[12px] text-muted/80 truncate">
@@ -280,15 +267,14 @@ export default function ReportsPage() {
       {head}
       <div className="page-grid">
       <section className="min-w-0 grid gap-8" aria-label="The document">
-      <Section title="Narrative">
+      <Section title="Summary">
         <div className="grid gap-3">
           <label className="grid gap-1.5">
             <span className="text-xs text-muted">
-              Executive summary &mdash; written for the reader who will not read the findings
+              Executive summary
             </span>
             <textarea
               className="input min-h-28"
-              placeholder="What was assessed, what matters most, and what should happen next."
               value={exec}
               onChange={(e) => setExec(e.target.value)}
             />
@@ -302,7 +288,6 @@ export default function ReportsPage() {
 
       <Section
         title="Scope"
-        note="What the document will contain."
         actions={
           <div className="flex gap-1.5">
             {(
@@ -348,8 +333,7 @@ export default function ReportsPage() {
               // the list is the quickest check that the selection is the one meant.
               <div className="grid gap-2">
                 <div className="flex items-baseline justify-between">
-                  <span className="text-[12px] text-muted">Contents, worst first</span>
-                  <span className="text-[12px] text-muted tabular-nums">{(wholeProject ? findings : included).length} findings</span>
+                  <span className="text-[12px] text-muted">Contents</span>
                 </div>
                 <ol className="bench pane-scroll max-h-[420px] overflow-y-auto divide-y divide-border/50">
                   {[...(wholeProject ? findings : included)]
@@ -427,7 +411,7 @@ export default function ReportsPage() {
 
       <aside className="side-panel grid gap-5 min-w-0">
         <Pipeline
-          title="Pre-flight"
+          title="Checks"
           clock={false}
           rows={preflight}
           active={null}
@@ -437,7 +421,6 @@ export default function ReportsPage() {
           failed={false}
           aside={<span className="text-[12px] text-muted">{issues.length ? `${issues.length} to look at` : "All clear"}</span>}
         />
-        <p className="text-[12px] text-muted -mt-2">Checked against the selection, not the whole project.</p>
 
         {/* Nothing is blocked outright: a tester may have good reason to include
             any of this. But the serious cases require a deliberate act rather
@@ -446,10 +429,7 @@ export default function ReportsPage() {
           <label className="flex items-start gap-2 text-[13px]">
             <input type="checkbox" className="mt-1" checked={acknowledged} onChange={(e) => setAcknowledged(e.target.checked)} />
             <span>
-              I have reviewed these and intend to include them.
-              <span className="block text-[12px] text-muted">
-                Required because the selection contains findings the evidence contradicts or that are already marked false positive.
-              </span>
+              I have reviewed the red items and want to include them.
             </span>
           </label>
         )}
@@ -465,12 +445,6 @@ export default function ReportsPage() {
               </button>
             ))}
           </div>
-          <p className="text-[12px] text-muted">
-            {wholeProject
-              ? `Whole project, ${findings.length} finding${findings.length === 1 ? "" : "s"}. `
-              : `${included.length} selected finding${included.length === 1 ? "" : "s"}. `}
-            HTML opens anywhere, sends as one file, and keeps evidence readable.
-          </p>
         </div>
       </aside>
       </div>

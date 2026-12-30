@@ -44,11 +44,10 @@ export default function LearningPanel() {
   return (
     <div className="grid gap-6">
       <div>
-        <div className="text-[12px] font-medium text-muted mb-2">Review models on known-answer checks</div>
+        <div className="text-[12px] font-medium text-muted mb-2">Reviewer accuracy</div>
         {reviewers.length === 0 ? (
           <p className="measure text-sm text-muted">
-            No review has run yet. Before a review model&apos;s opinion may decide anything, it answers questions whose
-            answers are already known; its record builds here.
+            No reviews yet.
           </p>
         ) : (
           <>
@@ -68,17 +67,13 @@ export default function LearningPanel() {
                 </div>
               ))}
             </div>
-            <p className="measure text-[12px] text-muted mt-3">
-              A model&apos;s opinions decide a finding only when it passes every known-answer check in the run and, past{" "}
-              {reviewers[0].min_checks} checks, its record stays at or above {Math.round(reviewers[0].bar * 100)}%. A model
-              below that is still asked, and its reasoning is shown, but it decides nothing.
-            </p>
+            <p className="text-[12px] text-muted mt-3">Trusted at {Math.round(reviewers[0].bar * 100)}% and above.</p>
           </>
         )}
       </div>
 
       <div>
-        <div className="text-[12px] font-medium text-muted mb-2">Confidence calibration</div>
+        <div className="text-[12px] font-medium text-muted mb-2">Confidence against your rulings</div>
         <p className="measure text-sm mb-3">{cal.verdict}</p>
 
         {reliable.length > 0 && (
@@ -105,36 +100,20 @@ export default function LearningPanel() {
             </tbody>
           </table>
         )}
-
-        <p className="measure text-xs text-muted mt-3">
-          Measured against {cal.corrections} correction{cal.corrections === 1 ? "" : "s"} you have
-          made across {data.findings_considered} findings. A bucket with fewer than eight cases is
-          left out rather than shown as a rate &mdash; a confidence figure derived from three
-          findings is worse than none.
-        </p>
       </div>
 
       <div>
         <div className="text-[12px] font-medium text-muted mb-2">
-          Precedents shown to the reviewer
+          Past rulings given to the reviewer
         </div>
         <p className="measure text-sm mb-2">
-          {data.precedents.useful
-            ? `${data.precedents.adjudicated} adjudicated findings across ${data.precedents.classes} classes are available as context.`
-            : `Only ${data.precedents.adjudicated} findings have been adjudicated so far.`}
-        </p>
-        <p className="measure text-xs text-muted">
-          When a finding is reviewed, the most similar findings you have already ruled on are put
-          in the prompt with what you decided and why. No model is retrained &mdash; the reviewer
-          simply sees your past judgments, and gets better at them as the history grows. Only
-          adjudicated findings are used: showing the model its own earlier guess is how it talks
-          itself into the same mistake twice.
+          {data.precedents.adjudicated}
         </p>
       </div>
 
       <div>
         <div className="text-[12px] font-medium text-muted mb-2">
-          Verifier coverage
+          Checked by code
         </div>
         <p className="measure text-sm mb-3">{data.gaps.recommendation}</p>
         {data.gaps.gaps.length > 0 && (
@@ -157,21 +136,13 @@ export default function LearningPanel() {
             </tbody>
           </table>
         )}
-        <p className="measure text-xs text-muted mt-3">
-          Classes no deterministic check claims, ranked by how many findings a new verifier would
-          reach. A class a verifier claimed but could not settle is left out &mdash; that is thin
-          evidence, not missing code. Overall {(data.gaps.coverage * 100).toFixed(0)}% of findings
-          are settled mechanically.
-        </p>
       </div>
 
       <div>
-        <div className="text-[12px] font-medium text-muted mb-2">Learned priors</div>
+        <div className="text-[12px] font-medium text-muted mb-2">Skipped after three false positives</div>
         {data.priors.length === 0 ? (
           <p className="measure text-sm text-muted">
-            No class has been dismissed often enough yet. After a class is marked a false positive
-            three times, imports flag it and skip the review call rather than paying to be told
-            again.
+            None yet.
           </p>
         ) : (
           <>
@@ -190,11 +161,6 @@ export default function LearningPanel() {
                 </li>
               ))}
             </ul>
-            <p className="measure text-xs text-muted mt-3">
-              Imports flag these and skip the review call. Nothing is hidden &mdash; the finding
-              still appears and still commits, it just no longer costs a reasoning call to be told
-              what you have already decided three times.
-            </p>
           </>
         )}
       </div>

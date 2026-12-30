@@ -9,29 +9,26 @@
  *
  * Projects and Settings are off the line: they are about the lab, not the case.
  */
-export type Stage = "Case" | "Intake" | "Examine" | "Review" | "Issue";
-
 export type Station = {
   href: string;
   label: string;
-  stage: Stage;
   /** Alt+key. Kept identical to the order the shortcuts have always used. */
   key: number;
 };
 
 export const STATIONS: Station[] = [
-  { href: "/", label: "Overview", stage: "Case", key: 1 },
-  { href: "/analyzer", label: "Analyzer", stage: "Intake", key: 3 },
-  { href: "/import", label: "Import", stage: "Intake", key: 4 },
-  { href: "/access", label: "Access", stage: "Examine", key: 9 },
-  { href: "/findings", label: "Findings", stage: "Examine", key: 5 },
-  { href: "/retest", label: "Retest", stage: "Review", key: 6 },
-  { href: "/reports", label: "Reports", stage: "Issue", key: 7 },
+  { href: "/", label: "Overview", key: 1 },
+  { href: "/analyzer", label: "Analyzer", key: 3 },
+  { href: "/import", label: "Import", key: 4 },
+  { href: "/access", label: "Access", key: 9 },
+  { href: "/findings", label: "Findings", key: 5 },
+  { href: "/retest", label: "Retest", key: 6 },
+  { href: "/reports", label: "Reports", key: 7 },
 ];
 
 export const OFF_LINE: Station[] = [
-  { href: "/projects", label: "Projects", stage: "Case", key: 2 },
-  { href: "/settings", label: "Settings", stage: "Case", key: 8 },
+  { href: "/projects", label: "Projects", key: 2 },
+  { href: "/settings", label: "Settings", key: 8 },
 ];
 
 export const BY_KEY: Station[] = [...STATIONS, ...OFF_LINE].sort((a, b) => a.key - b.key);

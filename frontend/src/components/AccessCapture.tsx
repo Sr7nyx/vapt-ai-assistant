@@ -6,10 +6,10 @@ import { AccessLevel, AccessMatrix } from "@/lib/types";
 import Modal from "./Modal";
 import { Spinner } from "./Loading";
 
-const KINDS: { level: AccessLevel; label: string; hint: string; name: string }[] = [
-  { level: "admin", label: "Administrator", hint: "Has the most access", name: "Admin" },
-  { level: "user", label: "Signed-in user", hint: "An ordinary account", name: "User A" },
-  { level: "guest", label: "Not signed in", hint: "No session at all", name: "Visitor" },
+const KINDS: { level: AccessLevel; label: string; name: string }[] = [
+  { level: "admin", label: "Administrator", name: "Admin" },
+  { level: "user", label: "Signed-in user", name: "User A" },
+  { level: "guest", label: "Not signed in", name: "Visitor" },
 ];
 
 /** What one account received: a file or a paste, under a name. */
@@ -63,7 +63,7 @@ export default function AccessCapture({ projectId, taken, onDone, onClose }: {
     >
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
         <fieldset className="grid sm:grid-cols-3 gap-2">
-          <legend className="text-[13px] text-muted mb-1.5">What kind of account made these requests?</legend>
+          <legend className="text-[13px] text-muted mb-1.5">Account</legend>
           {KINDS.map((k) => (
             <label key={k.level} className={`rounded border px-3 py-2.5 cursor-pointer transition-colors duration-150 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent/60 ${level === k.level ? "border-accent/70 bg-accent/[0.05]" : "border-border hover:border-[#3a423c]"}`}>
               <input
@@ -77,17 +77,16 @@ export default function AccessCapture({ projectId, taken, onDone, onClose }: {
                 }}
               />
               <span className="block text-[14px] font-medium">{k.label}</span>
-              <span className="block text-[12.5px] text-muted">{k.hint}</span>
             </label>
           ))}
         </fieldset>
         <label className="grid gap-1.5">
           <span className="text-[13px] text-muted">Name</span>
           <input className="input" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
-          {again && <span className="text-[12.5px] text-muted">{name.trim()} is already here. These requests are added to it.</span>}
+          {again && <span className="text-[12.5px] text-muted">{name.trim()} already exists. These will be added to it.</span>}
         </label>
         <div className="grid gap-1.5">
-          <span className="text-[13px] text-muted">What it received</span>
+          <span className="text-[13px] text-muted">Traffic</span>
           <input ref={input} type="file" multiple accept=".xml,.har,.json,.txt" className="hidden"
             onChange={(e) => {
               setFiles(Array.from(e.target.files || []));
@@ -108,16 +107,16 @@ export default function AccessCapture({ projectId, taken, onDone, onClose }: {
               setFiles(Array.from(e.dataTransfer.files));
             }}
           >
-            <span className="block text-[14px] font-medium">{files.length ? files.map((f) => f.name).join(", ") : "Choose a file, or drop it here"}</span>
-            <span className="block text-[12.5px] text-muted mt-1">Burp &ldquo;Save items&rdquo; (.xml) or a browser recording (.har)</span>
+            <span className="block text-[14px] font-medium">{files.length ? files.map((f) => f.name).join(", ") : "Choose or drop a file"}</span>
+            <span className="block text-[12.5px] text-muted mt-1">Burp Save items (.xml) or HAR</span>
           </button>
           <details className="text-[13px]">
-            <summary className="text-muted cursor-pointer hover:text-text py-1">Or paste requests with their responses</summary>
+            <summary className="text-muted cursor-pointer hover:text-text py-1">Or paste it</summary>
             <textarea className="input font-mono text-[12px] min-h-[120px] mt-1.5 w-full" value={text} onChange={(e) => setText(e.target.value)} spellCheck={false}
               placeholder={"GET /api/users HTTP/1.1\nHost: app.acme.test\n\nHTTP/1.1 200 OK\n\n[\u2026]"} />
           </details>
         </div>
-        <p className="text-[12.5px] text-muted leading-relaxed">Cookies, tokens and passwords are removed while the file is read. They are never stored.</p>
+        <p className="text-[12.5px] text-muted leading-relaxed">Cookies, tokens and passwords are removed, never stored.</p>
         {error && <p role="alert" className="text-[14px] text-danger">{error}</p>}
       </div>
     </Modal>

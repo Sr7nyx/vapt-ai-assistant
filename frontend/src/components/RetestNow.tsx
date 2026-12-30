@@ -44,7 +44,7 @@ function ScopeAsk({ host, projectId, onAdded }: { host: string; projectId: numbe
   return (
     <div className="rounded border border-warn/35 bg-warn/[0.05] p-3 grid gap-2.5">
       <p className="text-[14px]">
-        <span className="font-mono text-[13px] break-all" translate="no">{host}</span> is not in this project&rsquo;s scope, so nothing is sent to it.
+        <span className="font-mono text-[13px] break-all" translate="no">{host}</span> is not in this project&rsquo;s scope.
       </p>
       <label className="flex items-start gap-2.5 text-[13px] cursor-pointer">
         <input type="checkbox" className="mt-[3px] accent-[rgb(var(--phosphor))]" checked={sure} onChange={(e) => setSure(e.target.checked)} />
@@ -132,7 +132,7 @@ export default function RetestNow({ findingId, projectId, title, onRecorded, onC
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <p className="text-[14px] text-muted">{title}</p>
         {error && <p role="alert" className="text-[14px] text-danger">{error}</p>}
-        {!plan && !error && <p className="flex items-center gap-2 text-[14px] text-muted"><Spinner /> Working out what to send</p>}
+        {!plan && !error && <p className="flex items-center gap-2 text-[14px] text-muted"><Spinner /> Loading</p>}
 
         {plan && !plan.available && <p className="text-[14px] leading-relaxed">{plan.reason}</p>}
 
@@ -140,7 +140,7 @@ export default function RetestNow({ findingId, projectId, title, onRecorded, onC
           <>
             {plan.out_of_scope.map((h) => <ScopeAsk key={h} host={h} projectId={projectId} onAdded={load} />)}
             <div className="grid gap-2">
-              <h3 className="text-[13px] font-semibold">What will be sent</h3>
+              <h3 className="text-[13px] font-semibold">Will send</h3>
               <ul className="bench divide-y divide-border/60">
                 {plan.requests.map((r) => (
                   <li key={r.asset} className={`px-3 py-2.5 grid gap-1 ${r.in_scope ? "" : "opacity-50"}`}>
@@ -158,8 +158,7 @@ export default function RetestNow({ findingId, projectId, title, onRecorded, onC
               </div>
             )}
             <p className="text-[13px] text-muted leading-relaxed">
-              Sent from the vapt.console server without any login, and logged on this finding. If it looks fixed, it is sent a second time to be sure.
-              The site sees the caller as <span className="font-mono text-[12px]" translate="no">vapt.console-retest</span>.
+              Sent from our server with no login, twice if it looks fixed. User agent: <span className="font-mono text-[12px]" translate="no">vapt.console-retest</span>.
             </p>
           </>
         )}
@@ -171,7 +170,7 @@ export default function RetestNow({ findingId, projectId, title, onRecorded, onC
               <p className="text-[14px] leading-relaxed">{run.summary}</p>
               {run.outcome === "unreachable" && (
                 <p className="text-[13px] text-muted leading-relaxed">
-                  Test it from your own machine with the commands in the retest guide, then use Record retest.
+                  Run the retest guide from your machine, then use Record retest.
                 </p>
               )}
             </div>
@@ -184,7 +183,7 @@ export default function RetestNow({ findingId, projectId, title, onRecorded, onC
                     {r.status > 0 && <span className="text-[12px] text-muted tabular-nums">{r.status} in {r.ms} ms</span>}
                   </div>
                   {run.results.length > 1 && <p className="px-3 pt-2.5 text-[13px]">{r.summary}</p>}
-                  {r.tls_note && <p className="px-3 pt-2.5 text-[12.5px] text-warn">{r.tls_note} Read anyway, since nothing secret is sent.</p>}
+                  {r.tls_note && <p className="px-3 pt-2.5 text-[12.5px] text-warn">{r.tls_note}</p>}
                   {r.evidence && (
                     <details className="px-3 py-2.5">
                       <summary className="text-[13px] text-muted cursor-pointer hover:text-text">Request and response</summary>

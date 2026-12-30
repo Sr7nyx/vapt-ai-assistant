@@ -278,7 +278,6 @@ export default function CustodyBar({ onSignOut }: { onSignOut: () => void }) {
             {STATIONS.map((s, i) => {
               const on = i === idx;
               const next = STATIONS[i + 1];
-              const opensStage = next && next.stage !== s.stage;
               const isReview = s.href === "/findings";
               return (
                 <Fragment key={s.href}>
@@ -309,10 +308,9 @@ export default function CustodyBar({ onSignOut }: { onSignOut: () => void }) {
                       <span className="seg">
                         {isReview && <span ref={fillRef} className="connector-fill" style={{ transform: "scaleX(0)" }} />}
                         {isReview && state && state.total > 0 && (
-                          <span className="connector-note">{state.adjudicated} of {state.total} adjudicated</span>
+                          <span className="connector-note">{state.adjudicated} of {state.total} reviewed</span>
                         )}
                       </span>
-                      {opensStage && <span className="stage-label">{next.stage}</span>}
                     </span>
                   )}
                 </Fragment>

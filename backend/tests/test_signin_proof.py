@@ -1,8 +1,8 @@
 """The four questions on the sign-in page, answered by the engine itself.
 
 frontend/src/lib/signinProof.ts holds what a visitor is shown when they try each
-one. Every outcome and every sentence there has to be what the engine returns for
-the same exchange, so a change on either side fails here."""
+one. Every outcome and note there has to be what the engine returns for the same
+exchange, so a change on either side fails here."""
 import json
 import os
 import re
@@ -32,12 +32,12 @@ XSS = {"id": 1, "title": "Cross Site Scripting (Reflected)", "severity": "High",
 
 def test_is_it_real(page):
     plan = next_request.build(XSS)
-    assert plan["steps"][0]["request"].split("\n")[0] in page and plan["why"] in page
-    answers = re.findall(r'body: "([^"]+)",\s*status: "([^"]+)",\s*said: "([^"]+)"', page)
+    assert plan["steps"][0]["request"].split("\n")[0] in page
+    answers = re.findall(r'body: "([^"]+)",\s*status: "([^"]+)"', page)
     assert [a[1] for a in answers] == ["Confirmed", "False Positive", "Need Review"]
-    for body, status, said in answers:
+    for body, status in answers:
         got, _ = next_request.judge(XSS, 0, ["HTTP/1.1 200 OK\nContent-Type: text/html\n\n" + body])
-        assert (got["status"], got["summary"]) == (status, said)
+        assert got["status"] == status
 
 
 USERS = json.dumps([{"id": i, "email": f"p{i}@example.test", "role": "buyer"} for i in range(20)])
@@ -66,9 +66,9 @@ def test_who_else_gets_in(page):
 def test_is_it_fixed(page, monkeypatch):
     finding = {"title": "Missing Anti-clickjacking Header", "severity": "Medium", "affected_url": f"https://{HOST}/account",
                "evidence": f"GET /account HTTP/1.1\nHost: {HOST}\n\nHTTP/1.1 200 OK\nContent-Type: text/html\n\n<html><body>Account</body></html>"}
-    cases = re.findall(r'headers: \[(true|false), (true|false)\],\s*outcome: "([^"]+)",\s*said: "([^"]+)"', page)
+    cases = re.findall(r'headers: \[(true|false), (true|false)\],\s*outcome: "([^"]+)"', page)
     assert [c[2] for c in cases] == ["fixed", "open"]
-    for first, second, outcome, said in cases:
+    for first, second, outcome in cases:
         replies = iter([first, second])
 
         def send(method, url, headers=()):
@@ -77,4 +77,4 @@ def test_is_it_fixed(page, monkeypatch):
                     "tls_note": "", "ms": 5, "cut": False, "request": f"GET /account HTTP/1.1\nHost: {HOST}\n\n"}
         monkeypatch.setattr(safe_fetch, "send", send)
         got = retest_now.check(finding)
-        assert (got["outcome"], got["summary"]) == (outcome, said)
+        assert got["outcome"] == outcome

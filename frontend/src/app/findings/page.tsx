@@ -299,8 +299,8 @@ export default function FindingsPage() {
       ) : shown.length === 0 ? (
         <p className="py-6 text-sm text-muted">
           {findings.length === 0
-            ? "No findings in this project yet. Run the Analyzer or import a scanner report to log the first exhibits."
-            : "No findings match these filters. Clear a filter to see more."}
+            ? "No findings yet."
+            : "No findings match these filters."}
         </p>
       ) : (
         <ul className="divide-y divide-border/70" role="list">
@@ -365,9 +365,6 @@ export default function FindingsPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-[22px] font-semibold tracking-[-0.015em]">Findings</h1>
-          <p className="text-[13px] text-muted mt-0.5">
-            Each finding is an exhibit: numbered in the order it was logged, measured against its evidence, and stamped once reviewed.
-          </p>
         </div>
         {projectId && (
           <button
@@ -381,14 +378,14 @@ export default function FindingsPage() {
 
       {!projectId ? (
         <p className="measure text-sm text-muted">
-          Choose a project in the rail to see its findings. Everything in the console works against that project.
+          Pick a project above.
         </p>
       ) : wide ? (
         <div className="grid grid-cols-[minmax(360px,5fr)_7fr] border-t border-border">
           <div className="pr-6 border-r border-border pt-4">{list}</div>
           <div className="min-w-0 pl-8 pt-4">
             <div className="sticky top-[calc(var(--custody-pin)+1rem)] max-h-[calc(100vh-var(--custody-pin)-2rem)] overflow-y-auto pane-scroll pr-1">
-              {detail || <p className="text-sm text-muted">Select a finding to examine it.</p>}
+              {detail || <p className="text-sm text-muted">Select a finding.</p>}
             </div>
           </div>
         </div>
@@ -503,7 +500,7 @@ function FindingDetail({
       <ReviewPanel review={f._review} verdict={f._verdict} verification={f._verification} headless />
       {HELD.has(f.status || "Need Review") && (
         <section className="grid gap-3">
-          <h3 className="text-[15px] font-semibold">Next request to send</h3>
+          <h3 className="text-[15px] font-semibold">Next request</h3>
           <NextRequest findingId={f.id} onRecorded={onSettled} />
         </section>
       )}
@@ -512,17 +509,17 @@ function FindingDetail({
       {typeof f.remediation === "string" && f.remediation && <Detail label="Remediation">{f.remediation}</Detail>}
       {typeof f.references_data === "string" && f.references_data && <Detail label="References">{f.references_data}</Detail>}
 
-      <Disclosure title="Retest guide" note="Commands to reproduce and verify the fix" open={guideOpen} onToggle={onGuide}>
+      <Disclosure title="Retest guide" open={guideOpen} onToggle={onGuide}>
         <RetestGuide findingId={f.id} />
       </Disclosure>
-      <Disclosure title="Chain of custody" note="Who changed what, and why" open={historyOpen} onToggle={onHistory}>
+      <Disclosure title="History" open={historyOpen} onToggle={onHistory}>
         <AuditTrail findingId={f.id} />
       </Disclosure>
     </article>
   );
 }
 
-function Disclosure({ title, note, open, onToggle, children }: { title: string; note: string; open: boolean; onToggle: () => void; children: ReactNode }) {
+function Disclosure({ title, open, onToggle, children }: { title: string; open: boolean; onToggle: () => void; children: ReactNode }) {
   return (
     <div className="border-t border-border">
       <button className="w-full flex items-center gap-2 py-3 text-left group" onClick={onToggle} aria-expanded={open}>
@@ -531,7 +528,6 @@ function Disclosure({ title, note, open, onToggle, children }: { title: string; 
           <path d="m9 18 6-6-6-6" />
         </svg>
         <span className="text-[14px] font-semibold group-hover:text-accent transition-colors">{title}</span>
-        <span className="text-[12px] text-muted ml-auto">{note}</span>
       </button>
       {open && <div className="pb-4">{children}</div>}
     </div>

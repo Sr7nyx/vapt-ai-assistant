@@ -5,7 +5,7 @@ import { api } from "@/lib/api";
 import { getLlmConfig, setLlmConfig, clearLlmConfig, getRemember, forgetSession, LlmConfig, EMPTY_CONFIG } from "@/lib/prefs";
 import { useToast } from "@/components/Toast";
 import { Spinner } from "@/components/Loading";
-import { GithubButton, SourceFooter, GithubMark, REPO_URL } from "@/components/SourceLinks";
+import { SourceFooter, GithubMark, REPO_URL } from "@/components/SourceLinks";
 import InfoHint, { LabelWithHint } from "@/components/InfoHint";
 import { Section } from "@/components/Terminal";
 import { getMotion, setMotion, MotionSetting } from "@/lib/motion";
@@ -107,19 +107,12 @@ export default function SettingsPage() {
 
   return (
     <div className="grid gap-8">
-      <PageHead title="Settings">
-        Which models do the reading and the arguing, how the console moves, and what it has learned from your rulings.
-      </PageHead>
+      <PageHead title="Settings" />
       <div className="page-grid">
         <div className="min-w-0 grid gap-10">
 
-      <Section title="Model configuration" actions={<>          <InfoHint label="About model configuration">
-            The pipeline uses two model lanes. Anything left blank falls back to the server configuration.
-            <span className="block mt-2">
-              Each lane has its own provider quota, so pointing them at different providers roughly
-              multiplies your free-tier headroom. A common split is a fast model for extraction and a
-              stronger reasoning model, on a separate provider, for review.
-            </span>
+      <Section title="Models" actions={<>          <InfoHint label="About model configuration">
+            Use a different provider for each model to get two separate quotas. Blank fields use the server's settings.
           </InfoHint></>}>
         <div className="grid gap-4">
 
@@ -128,8 +121,7 @@ export default function SettingsPage() {
             Provider
             {hosts.length > 0 && (
               <InfoHint label="About allowed providers">
-                User-supplied endpoints are restricted to an allowlist and rejected if they resolve to
-                a private or loopback address, so this field cannot be used to reach internal services.
+                Only these hosts are allowed.
                 <span className="block mt-2 font-mono text-[11px] break-all">{hosts.join(", ")}</span>
               </InfoHint>
             )}
@@ -160,11 +152,7 @@ export default function SettingsPage() {
           <span className="flex items-center gap-1.5 text-sm text-muted">
             Your API key
             <InfoHint label="About key handling">
-              Sent with each request and used only to call your provider. It is never written to the
-              database and never leaves your browser except to your own backend.
-              <span className="block mt-2">
-                Leave it blank to use the server key, which is subject to a per-user demo quota.
-              </span>
+              Used only to call your provider. Never saved to the database.
             </InfoHint>
           </span>
           <input
@@ -187,12 +175,7 @@ export default function SettingsPage() {
             <span className="flex items-center gap-1.5">
               Remember on this device
               <InfoHint label="About key storage">
-                Off by default: the key is kept only for this browser tab and discarded when the tab
-                closes. Turn this on only on a device you trust and do not share.
-                <span className="block mt-2">
-                  Either way the configuration is tied to the signed-in account and is cleared when you
-                  sign out.
-                </span>
+                Off: the key is gone when you close this tab. On: it stays in this browser until you sign out. Avoid on shared devices.
               </InfoHint>
             </span>
           </label>
@@ -219,7 +202,7 @@ export default function SettingsPage() {
 
         <LaneRow
           title="Extraction model"
-          hint="Reads the raw evidence and drafts findings. A fast general model is fine here."
+          hint="Drafts findings. A fast model is fine."
           value={cfg.mainModel}
           models={models}
           onChange={(v) => set({ mainModel: v })}
@@ -229,7 +212,7 @@ export default function SettingsPage() {
 
         <LaneRow
           title="Reviewer model"
-          hint="Judges what the code checks cannot settle. Each run it first answers known-answer checks, and a model that fails them, or falls below 90% on its record, is shown but decides nothing. A stronger model settles more; a weaker one cannot make the result wrong."
+          hint="Judges what code can't settle. Use a stronger model."
           value={cfg.reviewModel}
           models={models}
           onChange={(v) => set({ reviewModel: v })}
@@ -251,7 +234,7 @@ export default function SettingsPage() {
               clearLlmConfig();
               setCfg(EMPTY_CONFIG);
               setModels([]);
-              notify("Cleared. The server configuration will be used.", "success");
+              notify("Cleared", "success");
             }}
           >
             Clear
@@ -261,44 +244,20 @@ export default function SettingsPage() {
       </Section>
 
       <Section
-        title="What the system has learned"
-        actions={
-          <InfoHint label="About learning">
-            No model is trained here. This reads decisions you have already made and reports two
-            things: whether the verdict engine&rsquo;s confidence means what it claims, and which
-            finding classes you have dismissed often enough that re-reviewing them is waste.
-          </InfoHint>
-        }
+        title="Review record"
       >
         <LearningPanel />
       </Section>
 
       <Section
         title="Run history"
-        actions={
-          <InfoHint label="About run history">
-            Analyses are recorded so they survive a server restart. This is the other half of
-            that: LLM usage was already logged but could not be attributed to a particular run,
-            so there was no way to see what one cost.
-          </InfoHint>
-        }
       >
         <RunHistory />
       </Section>
         </div>
         <aside className="side-panel grid gap-10 min-w-0">
 
-      <Section title="Interface" actions={<>          <InfoHint label="About motion">
-            Animations are on by default. Your operating system exposes a
-            &quot;reduce motion&quot; preference, but on a managed device it is often
-            set by policy rather than chosen, so following it silently would leave
-            you with an accommodation you never asked for and no way back.
-            <span className="block mt-2">
-              Choose <span className="text-text">Follow system</span> to honour the
-              operating system, or <span className="text-text">Reduced</span> to turn
-              animation off regardless.
-            </span>
-          </InfoHint></>}>
+      <Section title="Motion">
         <div className="grid gap-3">
 
         <fieldset className="grid gap-2">
@@ -331,18 +290,12 @@ export default function SettingsPage() {
               </button>
             ))}
           </div>
-          <p className="text-xs text-muted">
-            Takes effect immediately for CSS animation; the sign-in visuals pick it up on
-            next load.
-          </p>
         </fieldset>
         </div>
       </Section>
 
       <Section title="Account" actions={<>          <InfoHint label="Connection details">
-            Signed in with Google. The ID token is verified server-side on every request and all data is
-            scoped to this account.
-            <span className="block mt-2 font-mono text-[11px] break-all">
+            <span className="block font-mono text-[11px] break-all">
               API: {process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"}
             </span>
           </InfoHint></>}>
@@ -380,12 +333,7 @@ export default function SettingsPage() {
         </div>
       </Section>
 
-      <Section title="About" actions={<>          <InfoHint label="About this tool">
-            An AI-assisted workspace for penetration testing, built so the model is assumed wrong until
-            proven otherwise: CVSS is computed deterministically, claims are checked against their evidence
-            in code where that is possible, and a second reviewer argues the false-positive case before
-            anything reaches a report.
-          </InfoHint></>}>
+      <Section title="About">
         <div className="grid gap-3">
 
         <dl className="grid gap-y-2 text-xs">
@@ -408,11 +356,6 @@ export default function SettingsPage() {
             </dd>
           </div>
         </dl>
-
-        <div className="flex flex-wrap items-center gap-3 pt-1">
-          <GithubButton label="View source" />
-        </div>
-
         <SourceFooter className="pt-2 border-t border-border/50 mt-1" />
         </div>
       </Section>

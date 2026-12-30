@@ -87,10 +87,6 @@ export default function FindingEditor({
           // rather than edited here.
           <div className="grid gap-1">
             <InstanceList f={f} />
-            <p className="text-xs text-muted">
-              Hosts and URLs come from the instances above and are not edited here. To keep instances
-              as separate findings, turn off &ldquo;Merge same issue across hosts&rdquo; before committing.
-            </p>
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-3">

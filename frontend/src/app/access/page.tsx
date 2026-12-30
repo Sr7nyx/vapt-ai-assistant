@@ -213,7 +213,7 @@ export default function AccessPage() {
       invalidate("findings:");
       invalidate("retest:");
       const made = [r.committed && `${r.committed} finding${r.committed === 1 ? "" : "s"} added`, r.updated && `${r.updated} extended`].filter(Boolean).join(", ");
-      notify(made ? `${made}. See Findings` : "Already on file", "success");
+      notify(made ? `${made}. See Findings` : "Already in Findings", "success");
     } catch (e) {
       notify((e as Error).message, "error");
     } finally {
@@ -222,7 +222,7 @@ export default function AccessPage() {
   };
 
   const remove = async (r: AccessRole) => {
-    if (!projectId || !confirm(`Remove ${r.name} and everything it received from this matrix? Findings already on file stay.`)) return;
+    if (!projectId || !confirm(`Remove ${r.name} and everything it received from this matrix? Saved findings stay.`)) return;
     try {
       take(await api.accessRemove(token, projectId, r.id));
     } catch (e) {
@@ -234,11 +234,10 @@ export default function AccessPage() {
     <PageHead
       title="Access"
       actions={roles.length > 0 && <>
-        {broken > 0 && <button className="btn" onClick={file} disabled={busy}>Put {broken} proven on file</button>}
+        {broken > 0 && <button className="btn" onClick={file} disabled={busy}>Save {broken} as finding{broken === 1 ? "" : "s"}</button>}
         <button className="btn-sm h-10 px-4" onClick={() => setAdding(true)}>Add account</button>
       </>}
     >
-      The same requests from different accounts, side by side. You say who a page is meant for; code proves who got in anyway.
     </PageHead>
   );
   const capture = adding && projectId && (
@@ -254,34 +253,30 @@ export default function AccessPage() {
     />
   );
 
-  if (!projectId) return <div className="grid gap-8">{head}<p className="text-[14px] text-muted">Pick a project in the bar above to compare its accounts.</p></div>;
+  if (!projectId) return <div className="grid gap-8">{head}<p className="text-[14px] text-muted">Pick a project above.</p></div>;
   if (!data) return <div className="grid gap-8">{head}<Skeleton rows={6} /></div>;
 
   if (!roles.length) {
     return (
       <div className="grid gap-8">
         {head}
-        <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-14 gap-y-8 items-start max-w-[1100px]">
+        <div className="grid gap-8">
           <ol className="grid gap-5">
             {[
-              ["Browse as an administrator", "Open the pages and actions that matter. In Burp, select them in Proxy history and choose Save items. In a browser, record them in the Network tab and export a HAR."],
-              ["Send the same requests as someone else", "Repeat them with the session of an ordinary account, then with no session. Two ordinary accounts also show whether one can read the other\u2019s records."],
-              ["Add one file per account", "The requests are lined up, and the answers compared by their content, not only by their status code."],
+              ["Browse as an admin", "Save the traffic: Save items in Burp, or a HAR from the browser."],
+              ["Repeat it as an ordinary user, then signed out", ""],
+              ["Add one file per account", ""],
             ].map(([t, d], i) => (
               <li key={t} className="flex gap-4">
                 <span className="exhibit shrink-0">{i + 1}</span>
                 <span className="grid gap-1">
                   <span className="text-[15px] font-semibold">{t}</span>
-                  <span className="text-[14px] text-muted leading-relaxed">{d}</span>
+                  {d && <span className="text-[14px] text-muted leading-relaxed">{d}</span>}
                 </span>
               </li>
             ))}
           </ol>
-          <div className="bench p-6 grid gap-4 justify-items-start">
-            <p className="text-[17px] font-semibold leading-snug text-balance">Scanners miss this, because nothing in a single answer looks wrong.</p>
-            <p className="text-[14px] text-muted leading-relaxed">A page is only a problem because of who received it. This is how IDOR and missing role checks are found.</p>
-            <button className="btn h-11" onClick={() => setAdding(true)}>Add the first account</button>
-          </div>
+          <button className="btn h-11 justify-self-start" onClick={() => setAdding(true)}>Add the first account</button>
         </div>
         {capture}
       </div>
@@ -296,7 +291,7 @@ export default function AccessPage() {
       {head}
       {roles.length === 1 && (
         <p className="text-[14px]">
-          {roles[0].name} is in. Now send the same requests from another account and add that.{" "}
+          Now add the same requests from another account.{" "}
           {missing.length > 0 && <span className="inline-block align-middle ml-1"><CopyButton text={missing.join("\n")} label={`Copy ${missing.length} addresses`} /></span>}
         </p>
       )}
@@ -368,7 +363,6 @@ export default function AccessPage() {
               </div>
             </div>
           </div>
-          {broken > 0 && <p className="text-[13px] text-muted">Proven rows go on file as findings, with both answers as evidence. They then appear in <Link href="/findings" className="text-text underline underline-offset-2 hover:text-accent">Findings</Link>.</p>}
         </section>
         <aside ref={side} className="min-w-0 scroll-mt-20 xl:sticky xl:top-[calc(var(--custody-pin)+1rem)] xl:max-h-[calc(100vh-var(--custody-pin)-2rem)] xl:overflow-y-auto pane-scroll" aria-label="Selected request">
           {current && <RowDetail key={current.row} row={current} roles={roles} projectId={projectId} token={token} busy={busy} onPolicy={(p) => mark([current.row], p)} />}

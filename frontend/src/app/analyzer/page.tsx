@@ -163,7 +163,7 @@ export default function AnalyzerPage() {
           const fmt: string = res?.per_file?.[0]?.format || "Unknown";
           const cands = Array.isArray(res?.candidates) ? res.candidates : [];
           if (cands.length === 0) {
-            next.push({ name: file.name, content: "", skipped: true, note: "not a recognised scanner report" });
+            next.push({ name: file.name, content: "", skipped: true, note: "unknown report format" });
           } else {
             const alerts = new Set(cands.map((c: { title?: string }) => c.title)).size;
             next.push({ name: file.name, content: digestCandidates(fmt, cands, PER_FILE_CAP), skipped: false, note: `${fmt}, ${alerts} alert(s)` });
@@ -369,10 +369,6 @@ export default function AnalyzerPage() {
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="grid gap-1.5">
           <h1 className="text-[22px] font-semibold tracking-[-0.015em]">Analyzer</h1>
-          <p className="text-[14px] text-muted max-w-[78ch]">
-            Paste the evidence. Code marks what is observably in it; a model drafts findings from it; code checks each claim
-            against its exchange; a reviewer argues only what code cannot settle, and decides nothing until it passes known-answer checks.
-          </p>
         </div>
         {examined && !running && (
           <button className="btn-sm" onClick={reset}>New analysis</button>
@@ -394,7 +390,7 @@ export default function AnalyzerPage() {
             sweepKey={mode === "examine" && run.sweep && jobId ? jobId : null}
             focus={focus}
             onExhibit={goExhibit}
-            placeholder={"Paste HTTP requests and responses, scanner output, logs or source code.\n\nCtrl+Enter runs the analysis."}
+            placeholder={"Paste HTTP requests and responses, scanner output or logs."}
             toolbar={
               <>
                 <div className="flex items-center gap-1" role="tablist" aria-label="Evidence view">
@@ -463,15 +459,12 @@ export default function AnalyzerPage() {
                     e.target.value = "";
                   }}
                 />
-                <span className="text-[12px] text-muted ml-auto hidden md:inline">
-                  Text, logs, HAR, JSON, XML, CSV; ZAP HTML reports are condensed to one entry per alert.
-                </span>
               </div>
             }
           />
           {skipped > 0 && (
             <p className="text-[12px] text-warn">
-              {skipped} file{skipped === 1 ? "" : "s"} attached but not sent: the pipeline reads text and recognised scanner reports only.
+              {skipped} file{skipped === 1 ? "" : "s"} skipped: not text or a known scanner report.
             </p>
           )}
           {guard && !guard.ok && <Notice tone="warn">{guard.reason}</Notice>}
@@ -499,11 +492,10 @@ export default function AnalyzerPage() {
                     </button>
                   ))}
                 </div>
-                <p className="text-[12px] text-muted leading-snug">{lensInfo.note}</p>
               </div>
 
               <div className="grid gap-2">
-                <h2 className="text-[15px] font-semibold">Log findings as</h2>
+                <h2 className="text-[15px] font-semibold">Save as</h2>
                 <div className="grid grid-cols-2 gap-2">
                   <Select label="Environment" value={environment} onChange={setEnvironment} options={ENVIRONMENTS} />
                   <Select label="Status" value={status} onChange={setStatus} options={STATUSES} />
@@ -515,20 +507,16 @@ export default function AnalyzerPage() {
 
               <div className="grid gap-2">
                 <button className="btn h-11 text-[15px]" onClick={run_} disabled={!combined || (guard ? !guard.ok : false)}>
-                  Examine evidence
+                  Analyze
                 </button>
-                <p className="text-[12px] text-muted">
-                  {lensInfo.short} · logged as {environment}, {status}
-                  {lanes?.MAIN?.model ? ` · ${lanes.MAIN.model.split("/").pop()}` : ""}
-                  <span className="hidden sm:inline"> · Ctrl+Enter</span>
-                </p>
+                {lanes?.MAIN?.model && <p className="text-[12px] text-muted">{lanes.MAIN.model.split("/").pop()}</p>}
                 <DemoQuotaBanner refreshKey={quotaTick} />
               </div>
 
               {preSweep && preSweep.leads.length > 0 && (
                 <div className="grid gap-2">
                   <h2 className="text-[15px] font-semibold flex items-baseline gap-2">
-                    Pre-scan <span className="text-[12px] font-normal text-muted">code only, free</span>
+                    Pre-scan 
                   </h2>
                   <ul className="grid max-h-56 overflow-y-auto pane-scroll -mx-1">
                     {preSweep.leads.slice(0, 40).map((l) => (
@@ -575,8 +563,8 @@ export default function AnalyzerPage() {
       {(results.length > 0 || uncovered.length > 0) && (
         <section className="grid gap-4" aria-label="Results">
           <div className="sec-head !mb-0">
-            <h2 className="sec-title">{results.length} exhibit{results.length === 1 ? "" : "s"} logged</h2>
-            <p className="sec-note hidden md:block flex-1">Nothing is saved until you commit it to the project.</p>
+            <h2 className="sec-title">{results.length} finding{results.length === 1 ? "" : "s"}</h2>
+            <p className="sec-note hidden md:block flex-1">Not saved yet</p>
             <div className="ml-auto flex flex-wrap items-center gap-3">
               <label className="flex gap-2 items-center text-[13px] text-muted" title="One finding per issue, listing every affected host and URL">
                 <input
@@ -591,7 +579,7 @@ export default function AnalyzerPage() {
                     sel.clear();
                   }}
                 />
-                Merge same issue across hosts
+                Merge across hosts
               </label>
               <button className="btn" onClick={() => commit()} disabled={committing || !results.length}>
                 {committing ? `Committing${commitProgress ? ` ${commitProgress}` : "\u2026"}` : "Commit all"}
@@ -602,8 +590,7 @@ export default function AnalyzerPage() {
           {results.length > 0 && (
             <>
               <div className="flex items-center justify-between gap-3 py-2 border-b border-border text-[12px] text-muted">
-                <MasterCheckbox allSelected={sel.allSelected} someSelected={sel.someSelected} onToggle={sel.toggleAll} label={`${results.length} logged`} />
-                <span>Click a line reference to see the evidence</span>
+                <MasterCheckbox allSelected={sel.allSelected} someSelected={sel.someSelected} onToggle={sel.toggleAll} label="Select all" />
               </div>
               <SelectionBar count={sel.count} noun="finding" onClear={sel.clear}>
                 <button className="btn-sm" onClick={() => commit(sel.selectedItems.map((r) => r.f))} disabled={committing}>
@@ -663,10 +650,7 @@ export default function AnalyzerPage() {
           {uncovered.length > 0 && (
             <div className="grid gap-2 pt-2">
               <h3 className="text-[14px] font-semibold flex items-baseline gap-2">
-                Not reported
-                <span className="text-[12px] font-normal text-muted">
-                  Leads the sweep found in the evidence that no finding accounts for. Often harmless; sometimes the model missed it.
-                </span>
+                Possibly missed
               </h3>
               <ul className="grid divide-y divide-border/60 border-y border-border/60">
                 {uncovered.map((l) => (

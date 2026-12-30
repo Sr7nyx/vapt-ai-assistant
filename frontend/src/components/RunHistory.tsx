@@ -50,7 +50,7 @@ export default function RunHistory() {
   if (rows.length === 0) {
     return (
       <p className="measure text-sm text-muted">
-        No runs recorded yet. Analyses and scan triage appear here with what each one cost.
+        No runs yet.
       </p>
     );
   }
@@ -104,8 +104,7 @@ export default function RunHistory() {
       </div>
 
       <p className="text-xs text-muted">
-        {rows.length} run{rows.length === 1 ? "" : "s"}, {totalTokens.toLocaleString()} tokens.
-        A run marked failed after a deploy was interrupted by the restart, not by the analysis.
+        {rows.length} run{rows.length === 1 ? "" : "s"}, {totalTokens.toLocaleString()} tokens
       </p>
     </div>
   );

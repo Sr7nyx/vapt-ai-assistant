@@ -33,14 +33,6 @@ export function DemoLimitModal({ message, onClose }: { message: string; onClose:
     >
       <div className="grid gap-3 text-sm">
         <p>{message}</p>
-        <p className="text-muted">
-          The shared key exists so you can try the tool without signing up for anything. It runs on a free
-          provider tier, so it is capped per person to keep it available for everyone.
-        </p>
-        <p className="text-muted">
-          Adding your own key in Settings removes the cap entirely: your runs go to your provider account on
-          your quota, and the key is kept in your browser for this session only.
-        </p>
       </div>
     </Modal>
   );
@@ -72,12 +64,11 @@ export function DemoQuotaBanner({ refreshKey = 0 }: { refreshKey?: number }) {
       }`}
     >
       {quota.remaining > 0
-        ? `${quota.remaining} of ${quota.limit} demo runs left on the shared key (resets on a rolling ${quota.window_hours}h window). `
-        : "You have used your demo runs on the shared key. "}
+        ? `${quota.remaining} of ${quota.limit} demo runs left. `
+        : "No demo runs left. "}
       <button className="underline hover:text-text" onClick={() => router.push("/settings")}>
         Add your own key
       </button>{" "}
-      for unlimited use on your own provider quota.
     </div>
   );
 }

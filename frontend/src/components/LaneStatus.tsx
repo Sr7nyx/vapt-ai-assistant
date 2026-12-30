@@ -9,8 +9,8 @@ import { Spinner } from "./Loading";
 type Health = "unknown" | "checking" | "ok" | "failed";
 
 const LANES: { key: string; label: string; hint: string }[] = [
-  { key: "MAIN", label: "Extraction", hint: "Reads the evidence and drafts findings" },
-  { key: "REVIEW", label: "Reviewer", hint: "Audits each finding against its evidence" },
+  { key: "MAIN", label: "Extraction", hint: "Drafts findings" },
+  { key: "REVIEW", label: "Reviewer", hint: "Reviews findings" },
 ];
 
 export default function LaneStatus({ activeLane }: { activeLane?: "MAIN" | "REVIEW" | null } = {}) {
@@ -130,15 +130,14 @@ export default function LaneStatus({ activeLane }: { activeLane?: "MAIN" | "REVI
                     {info.overridden ? " (configured in Settings)" : ""}
                   </span>
                   {state === "failed" && errors[key] && <span className="text-danger">{errors[key]}</span>}
-                  {state === "ok" && <span className="text-accent">Responded successfully.</span>}
+                  {state === "ok" && <span className="text-accent">Working</span>}
                 </div>
               </div>
             );
           })}
           {bothSameProvider && (
             <p className="text-xs text-muted border-t border-border/60 pt-2">
-              Both lanes are on {lanes.MAIN.provider}, so they share one quota. Pointing the reviewer at a
-              different provider gives each lane its own allowance.
+              Both use {lanes.MAIN.provider}, so they share one quota.
             </p>
           )}
         </div>

@@ -140,17 +140,14 @@ def calibration(findings, events):
 
 def _calibration_verdict(reliable, error):
     if not reliable:
-        return ("Not enough adjudicated findings yet. A confidence figure cannot be "
-                "checked against outcomes until roughly eight findings share a bucket.")
+        return "Not enough reviewed findings yet."
     worst = max(reliable, key=lambda r: abs(r["gap"]))
     if error is not None and error < 0.02:
-        return ("Confidence tracks outcomes closely. Findings marked at a given "
-                "confidence are upheld at about that rate.")
+        return "Confidence matches your rulings."
     direction = "overconfident" if worst["gap"] < 0 else "underconfident"
     return (
-        f"The engine is {direction} around {worst['claimed']:.1f}: findings marked at "
-        f"that confidence were upheld {worst['observed']:.0%} of the time across "
-        f"{worst['n']} cases."
+        f"The engine is {direction} around {worst['claimed']:.1f}: you upheld "
+        f"{worst['observed']:.0%} of {worst['n']} findings."
     )
 
 
@@ -340,12 +337,10 @@ def _gap_recommendation(gaps, total):
     if not total:
         return "No findings yet."
     if not gaps:
-        return ("Every finding class here is claimed by a verifier. The next gain is in "
-                "evidence quality rather than new checks.")
+        return "Code checks every finding class here."
     top = gaps[0]
     reach = sum(g["unclaimed"] for g in gaps[:3])
     return (
-        f"A verifier for \"{top['title']}\" would reach {top['unclaimed']} finding"
-        f"{'' if top['unclaimed'] == 1 else 's'} here. The three largest gaps together "
-        f"account for {reach} of {total} findings."
+        f"Biggest gap: {top['title']}, {top['unclaimed']} finding"
+        f"{'' if top['unclaimed'] == 1 else 's'}. Top three: {reach} of {total}."
     )

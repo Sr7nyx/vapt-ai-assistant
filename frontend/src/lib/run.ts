@@ -15,11 +15,11 @@ export type StageKey = "sweep" | "extract" | "verify" | "review" | "coverage";
 export type StageState = "pending" | "active" | "done" | "skipped" | "failed" | "warn";
 
 export const STAGES: { key: StageKey; label: string; by: "code" | "model"; note: string }[] = [
-  { key: "sweep", label: "Sweep", by: "code", note: "Marks what is observably in the evidence" },
-  { key: "extract", label: "Extract", by: "model", note: "Reads the evidence and drafts findings" },
-  { key: "verify", label: "Verify", by: "code", note: "Checks each claim against its exchange" },
-  { key: "review", label: "Challenge", by: "model", note: "A second model argues each finding" },
-  { key: "coverage", label: "Coverage", by: "code", note: "Leads no finding accounts for" },
+  { key: "sweep", label: "Sweep", by: "code", note: "" },
+  { key: "extract", label: "Extract", by: "model", note: "" },
+  { key: "verify", label: "Verify", by: "code", note: "" },
+  { key: "review", label: "Challenge", by: "model", note: "" },
+  { key: "coverage", label: "Coverage", by: "code", note: "" },
 ];
 
 export type Chunk = { index: number; from: number; to: number; state: "pending" | "reading" | "done" | "failed"; found?: number };

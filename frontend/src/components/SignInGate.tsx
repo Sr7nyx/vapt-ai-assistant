@@ -71,12 +71,10 @@ export default function SignInGate() {
 
       <div className="relative z-10 min-h-[100svh] flex flex-col w-full pb-[52px] max-w-[1440px] mx-auto px-6 lg:px-10">
         <header className="flex items-center justify-between gap-6 h-16 [@media(min-width:1024px)_and_(max-height:740px)]:h-12 shrink-0">
-          {/* The old eyebrow's words now say what the product is, beside its name. */}
           <div className="flex items-baseline gap-3 min-w-0">
             <span className="text-[16px] font-bold tracking-[-0.01em]" translate="no">
               vapt<span className="text-accent">.</span>console
             </span>
-            <span className="hidden sm:inline text-[13px] text-muted truncate">AI-assisted vulnerability analysis</span>
           </div>
           <SourceFooter className="hidden sm:flex" />
         </header>
@@ -97,8 +95,7 @@ export default function SignInGate() {
                 className="float-in text-[17px] text-muted leading-relaxed mb-8 [@media(min-width:1024px)_and_(max-height:800px)]:mb-5 max-w-[50ch]"
                 style={{ animationDelay: "100ms" }}
               >
-                Bring in a scan or raw HTTP evidence. AI drafts the findings, and code checks each one
-                against the request and response it came from. What can&rsquo;t be settled waits for you.
+                AI drafts pentest findings from your scans. Code checks each one against the actual request and response.
               </p>
 
               <SignInActions />
@@ -108,9 +105,7 @@ export default function SignInGate() {
                 style={{ animationDelay: "160ms" }}
               >
                 <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true" />
-                <span>Demo: please don&rsquo;t upload client data</span>
-                <span className="text-muted/40" aria-hidden="true">&middot;</span>
-                <span>Open source</span>
+                <span>Demo. Don&rsquo;t upload client data.</span>
               </p>
               {/* On a phone the header has room for the name only. */}
               <SourceFooter className="sm:hidden mt-4" />
@@ -132,16 +127,12 @@ export default function SignInGate() {
               </div>
               {/* Below the wide layout the chart's labels sit under the print. */}
               <div className="h-[186px] xl:hidden" aria-hidden="true" />
-              <p className="lg:whitespace-nowrap mt-6 text-[12.5px] text-muted lg:pl-[3.5%]">
-                Every ridge is a line of evidence. {hold === "all" ? "Click again to close." : "Click to see them all."}
-              </p>
             </div>
           </div>
         </div>
 
         {/* One finding, followed. The six steps are the page's dividing rule, in the
-            diamonds and line of the bar inside the app, and what is written under
-            each is what happened to this finding there. */}
+            diamonds and line of the bar inside the app. */}
         <section className="shrink-0 pb-8 [@media(min-width:1024px)_and_(max-height:800px)]:pb-5 [@media(min-width:1024px)_and_(max-height:740px)]:pb-3" aria-label="Follow a finding from scan to report">
           <div className="flex flex-wrap items-center gap-x-5 gap-y-3 mb-5 [@media(min-width:1024px)_and_(max-height:740px)]:mb-3">
             <div className="flex gap-1.5" role="group" aria-label="Choose a finding">
@@ -174,11 +165,12 @@ export default function SignInGate() {
             {STEPS.map((step, i) => {
               const skip = current.skipped?.includes(step);
               const verdict = step === "Verdict";
+              const word = verdict ? current.standing : step;
               return (
                 <li
                   key={step}
                   className="case-step"
-                  style={{ "--from": `${step.length * 7.4 + 30}px` } as CSSProperties}
+                  style={{ "--from": `${word.length * 7.4 + 30}px` } as CSSProperties}
                   onMouseEnter={step === "Report" ? () => holdFor("all") : undefined}
                   onMouseLeave={step === "Report" ? () => holdFor(null) : undefined}
                 >
@@ -187,12 +179,8 @@ export default function SignInGate() {
                       className={`case-node transition-colors duration-300 ${skip ? "border-muted/60 bg-bg" : verdict ? tone.node : "border-bone bg-bone"}`}
                       aria-hidden="true"
                     />
-                    <span className={`text-[13px] font-medium ${skip ? "text-muted" : "text-text"}`}>{step}</span>
+                    <span className={`text-[13px] font-medium ${skip ? "text-muted" : verdict ? tone.text : "text-text"}`}>{word}</span>
                   </div>
-                  <p key={at} className="case-body mt-2 text-[13px] leading-[1.5] text-muted" style={{ "--i": i + 1 } as CSSProperties}>
-                    {verdict && <span className={`font-medium ${tone.text}`}>{current.standing}. </span>}
-                    {current.steps[step]}
-                  </p>
                 </li>
               );
             })}

@@ -31,9 +31,7 @@ export default function IdleWarning({
           <span className="text-highlight tabular-nums">{secondsLeft}s</span>.
         </p>
         <p className="text-xs text-muted mb-5">
-          Signing out clears the provider key held in this browser. Any analysis already
-          running continues on the server, and its results will be waiting when you sign
-          back in.
+          Running analyses will continue. Your API key will be cleared from this browser.
         </p>
         <div className="flex justify-end gap-2">
           <button className="btn-sm" onClick={onSignOutNow}>

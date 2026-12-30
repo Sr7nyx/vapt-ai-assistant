@@ -19,7 +19,7 @@ const siteUrl =
 
 const title = "VAPT Console";
 const description =
-  "An AI-assisted workspace for penetration testing, built so the AI is assumed wrong until proven otherwise. Deterministic CVSS, evidence grounding, and a skeptical reviewer that argues the false-positive case before anything reaches a report.";
+  "AI drafts pentest findings from your scans. Code checks each one against the actual request and response.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
@@ -35,13 +35,13 @@ export const metadata: Metadata = {
     type: "website",
     url: siteUrl,
     siteName: title,
-    title: "VAPT Console - AI-assisted VAPT, with guardrails",
+    title: "VAPT Console",
     description,
     images: [{ url: "/og.png", width: 1200, height: 630, alt: "VAPT Console" }],
   },
   twitter: {
     card: "summary_large_image",
-    title: "VAPT Console - AI-assisted VAPT, with guardrails",
+    title: "VAPT Console",
     description,
     images: ["/og.png"],
   },

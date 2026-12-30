@@ -204,8 +204,8 @@ function askedOf(items: { answered?: boolean }[]) {
 }
 
 function arguedText({ answered, silent }: { answered: number; silent: number }, noun: string): string {
-  if (!answered && silent) return `The model did not answer for ${plural(silent, noun)}, so nothing was argued`;
-  return [answered && `${plural(answered, noun)} argued`, silent && `${silent} got no answer`].filter(Boolean).join(" \u00b7 ");
+  if (!answered && silent) return `No answer from the model for ${plural(silent, noun)}`;
+  return [answered && `${plural(answered, noun)} reviewed`, silent && `${silent} got no answer`].filter(Boolean).join(" \u00b7 ");
 }
 
 export function analyzeRows(run: RunState, lanes: Record<string, LaneInfo> | null): PipeRow[] {
@@ -229,21 +229,21 @@ export function analyzeRows(run: RunState, lanes: Record<string, LaneInfo> | nul
         const c = checked.filter((f) => f.verify === "CONFIRMED").length;
         const r = checked.filter((f) => f.verify === "REFUTED").length;
         const none = checked.length - c - r;
-        return `${c} confirmed \u00b7 ${r} refuted${none ? ` \u00b7 ${none} not checkable in code` : ""}`;
+        return `${c} confirmed \u00b7 ${r} refuted${none ? ` \u00b7 ${none} not checkable` : ""}`;
       }
       case "review": {
         const total = run.findings.length;
         const asked = askedOf(run.findings);
         const busy = run.findings.filter((f) => f.reviewing).length;
-        if (run.stages.review === "active") return `${asked.answered + asked.silent} of ${total} argued${busy ? ` \u00b7 ${busy} in progress` : ""}`;
+        if (run.stages.review === "active") return `${asked.answered + asked.silent} of ${total} reviewed${busy ? ` \u00b7 ${busy} in progress` : ""}`;
         return arguedText(asked, "finding");
       }
       case "coverage":
         return run.uncovered === null
           ? ""
           : run.uncovered.length
-          ? `${plural(run.uncovered.length, "lead")} not reported`
-          : "Every lead accounted for";
+          ? `${plural(run.uncovered.length, "lead")} possibly missed`
+          : "Nothing missed";
     }
     return "";
   };
@@ -287,7 +287,7 @@ export function triageRows(opts: {
       state: parsed ? "done" : "pending",
       detail: parsed
         ? `${plural(parsed.total, "candidate")} from ${plural(parsed.files, "file")} \u00b7 ${parsed.noise} informational`
-        : "Reads Burp, ZAP, Nessus, Nmap and CSV offline",
+        : "",
     },
     {
       key: "compare",
@@ -297,8 +297,8 @@ export function triageRows(opts: {
       detail: delta
         ? `${delta.new} new \u00b7 ${delta.regressed} regressed \u00b7 ${delta.unchanged} unchanged`
         : parsed && !hasProject
-        ? "No project picked, so nothing to compare against"
-        : "Against findings already in the project",
+        ? "No project selected"
+        : "",
     },
     {
       key: "verify",
@@ -307,8 +307,8 @@ export function triageRows(opts: {
       state: tri.stages.verify,
       took: tri.ms.verify,
       detail: verified.length
-        ? `${c} confirmed \u00b7 ${r} refuted \u00b7 ${verified.length - c - r} not checkable in code`
-        : "Checks each claim against its own evidence",
+        ? `${c} confirmed \u00b7 ${r} refuted \u00b7 ${verified.length - c - r} not checkable`
+        : "",
     },
     {
       key: "review",
@@ -319,18 +319,18 @@ export function triageRows(opts: {
       took: tri.ms.review,
       detail: tri.queue
         ? tri.stages.review === "active"
-          ? `${asked.answered + asked.silent} of ${tri.queue.length} argued${busy ? ` \u00b7 ${busy} in progress` : ""}`
+          ? `${asked.answered + asked.silent} of ${tri.queue.length} reviewed${busy ? ` \u00b7 ${busy} in progress` : ""}`
           : !tri.queue.length
-          ? "Not needed: nothing was left for a model to argue"
+          ? "Not needed"
           : [arguedText(asked, "candidate"), tri.skippedCount && `${tri.skippedCount} set aside`].filter(Boolean).join(" \u00b7 ")
-        : "A second model argues each actionable candidate",
+        : "",
     },
     {
       key: "resolve",
       label: "Resolve",
       by: "code",
       state: done && started ? "done" : "pending",
-      detail: done && started ? "Signals combined into a standing by a fixed rule" : "Checks and arguments combined by a fixed rule",
+      detail: "",
     },
   ];
 }

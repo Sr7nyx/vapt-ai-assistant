@@ -178,17 +178,19 @@ export default function CaseBoard() {
         { href: "/import", label: "Import more" },
       ]
     : [
-        { href: "/reports", label: "Issue the report", primary: true },
+        { href: "/reports", label: "Export the report", primary: true },
         { href: "/retest", label: "Plan a retest" },
       ];
 
   const sentence = !projectId
-    ? "No case is open. Pick one in the bar above, or open a new one; every page works against the case selected there."
+    ? "Pick a project above, or create one."
     : state.total === 0
-    ? "Nothing on the bench yet. Paste evidence into the Analyzer or bring in a scanner report to log the first exhibits."
-    : `${state.total} finding${state.total === 1 ? "" : "s"} on the bench. ${
-        state.adjudicated === state.total ? "All adjudicated" : `${state.adjudicated} adjudicated, ${waiting} waiting for review`
-      }${state.critHigh ? `; ${state.critHigh} critical or high` : ""}${state.flagged ? `; ${state.flagged} carry verification flags` : ""}.`;
+    ? "No findings yet."
+    : [
+        `${state.total} finding${state.total === 1 ? "" : "s"}`,
+        waiting ? `${waiting} to review` : "all reviewed",
+        state.critHigh ? `${state.critHigh} critical or high` : "",
+      ].filter(Boolean).join(", ") + ".";
 
   return (
     <div className="animate-in grid gap-10">
@@ -208,7 +210,7 @@ export default function CaseBoard() {
             {(() => {
               // "Client - Scope" style names break with a dash at the start of a
               // line; set the part after the separator as the case's subtitle.
-              const name = project?.name || "No case open";
+              const name = project?.name || "No project open";
               const m = name.match(/^(.+?)\s+[-\u2013\u2014|:]\s+(.+)$/);
               if (!m) return name;
               return (
@@ -231,7 +233,6 @@ export default function CaseBoard() {
             <div className="grid gap-1.5 mt-2">
               <div className="flex items-baseline gap-3">
                 <h2 className="text-[15px] font-semibold">Worst first</h2>
-                <span className="text-[12px] text-muted hidden sm:inline">Point at one to put the loupe on it.</span>
               </div>
               <ul className="bench divide-y divide-border/60" onMouseLeave={() => setHold(null)}>
                 {worst.map((f, i) => (
@@ -256,8 +257,7 @@ export default function CaseBoard() {
           )}
           {(data?.qa_flags ?? 0) > 0 && (
             <Notice>
-              {data!.qa_flags} finding{data!.qa_flags === 1 ? "" : "s"} carry verification flags &mdash; unverified
-              evidence, severity disagreement, or prompt injection. Review before reporting.
+              {data!.qa_flags} finding{data!.qa_flags === 1 ? " needs" : "s need"} a check before you report.
             </Notice>
           )}
         </div>
@@ -268,13 +268,10 @@ export default function CaseBoard() {
             evidence={evidence.length >= 4 ? evidence : undefined}
             label={
               marks
-                ? `This case as a print: its three worst findings are circled (${marks.map((m) => m.title).join("; ")}); under the loupe its ridges are its own evidence.`
+                ? `Fingerprint with the three worst findings circled (${marks.map((m) => m.title).join("; ")})`
                 : undefined
             }
           />
-          <p className="mt-1 text-[12px] text-muted text-center lg:text-left">
-            {marks ? "This case's print: its worst findings circled, its own evidence under the glass." : "A synthetic print until the case has findings."}
-          </p>
         </div>
       </section>
 
@@ -291,7 +288,7 @@ export default function CaseBoard() {
 
       {/* Where to start. */}
       <div className="grid gap-10">
-        <Section title="Where the risk sits" note="Risk blends CVSS with exploit probability and environment. Severity is the raw rating.">
+        <Section title="Risk">
           <div className="grid lg:grid-cols-2 gap-x-14 gap-y-7 items-start">
             <div className="grid gap-6">
             <div className="flex flex-wrap gap-x-9 gap-y-3">
@@ -325,23 +322,21 @@ export default function CaseBoard() {
       </div>
 
       {(data?.by_category || []).length > 1 && (
-        <Section title="Categories" note={projectId ? "This case." : "Every case in the account."}>
+        <Section title="Categories">
           <div className="max-w-[640px]">
             <BarList rows={data?.by_category || []} />
           </div>
         </Section>
       )}
 
-      <Section title="Framework coverage" note="Indicative mapping. Findings with no reliable signal stay unmapped rather than guessed.">
+      <Section title="Framework coverage">
         <div className="grid xl:grid-cols-2 gap-x-14 gap-y-8 items-start">
           <div className="min-w-0">
             <div className="text-[12px] text-muted mb-3">OWASP Top 10:2025</div>
             <BarList rows={mapped} />
             {unmapped && (
               <p className="measure text-[12px] text-muted mt-3">
-                <span className="text-text">{unmapped.count}</span> finding{unmapped.count === 1 ? "" : "s"} could not be mapped
-                from the available signal and are left for manual assignment. A guessed category is worse than an absent one,
-                because it looks authoritative in a report.
+                <span className="text-text">{unmapped.count}</span> not mapped
               </p>
             )}
           </div>
@@ -355,7 +350,7 @@ export default function CaseBoard() {
       {u && (
         <Section
           title="Model usage"
-          note="The account's, across every case."
+          note="All projects"
           actions={
             <div className="flex items-center gap-1.5">
               {([["1h", "1 h"], ["24h", "24 h"], ["7d", "7 d"], ["30d", "30 d"], ["all", "All"]] as const).map(([k, label]) => (

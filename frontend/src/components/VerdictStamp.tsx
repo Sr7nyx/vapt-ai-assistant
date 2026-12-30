@@ -56,7 +56,7 @@ export default function VerdictStamp({
     status === "Contradicted"
       ? "A recheck refutes it"
       : held
-        ? "Not yet settled"
+        ? "Not settled"
         : verdict?.basis_label || "Recorded";
 
   useGSAP(
@@ -85,7 +85,6 @@ export default function VerdictStamp({
       aria-label={`Determination: ${word}. ${basis}${held ? "" : `, ${Math.round(conf * 100)}% confidence`}.`}
     >
       <span className="det-rule" aria-hidden="true" />
-      <span className="det-label">Determination</span>
       <span className="det-word">{word}</span>
       <span className="det-meta">
         <span className="det-scale" aria-hidden="true">

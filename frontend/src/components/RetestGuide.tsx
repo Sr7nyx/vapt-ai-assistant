@@ -98,7 +98,7 @@ export default function RetestGuide({ findingId }: { findingId: number }) {
             {busy ? "…" : "Regenerate"}
           </button>
           <button className="btn-sm" onClick={() => fetchGuide(true)} disabled={busy}
-                  title="Refine the wording with the review model. Commands and targets are never changed.">
+                  title="Rewrites the wording only, not the commands">
             {busy ? "…" : "AI refine"}
           </button>
         </span>

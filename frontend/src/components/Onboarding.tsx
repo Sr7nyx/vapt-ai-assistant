@@ -16,34 +16,34 @@ type Step = {
 
 const STEPS: Step[] = [
   {
-    title: "Welcome to VAPT Console",
-    body: "An AI-assisted workspace that turns raw evidence and scanner output into validated, report-ready findings. Every AI finding is scored deterministically, grounded against its evidence, and challenged by a skeptical reviewer. Here is the quick tour.",
-    primary: "Show me around",
+    title: "Welcome to vapt.console",
+    body: "Four steps from scan to report.",
+    primary: "Start",
   },
   {
-    title: "1. Configure your models (recommended)",
-    body: "You can start right away on the shared demo key. But for private, higher-limit analysis, add your own provider key here and pick your extraction and reviewer models. This is optional — skip it any time and come back later.",
+    title: "1. Add your API key",
+    body: "Optional. Without one you get a few demo runs on a shared key.",
     route: "/settings",
     target: "[data-tour='api-key']",
-    primary: "Got it",
+    primary: "Next",
   },
   {
     title: "2. Create a project",
-    body: "Projects keep each engagement's findings together. Everything you analyze or import is committed into the project you have selected.",
+    body: "One per engagement. Findings are saved to the selected project.",
     route: "/projects",
     primary: "Next",
   },
   {
     title: "3. Analyze or import",
-    body: "Paste evidence into the Analyzer to extract findings, or bring in Burp, Nessus, ZAP, Nmap, or CSV under Import and let AI triage flag the false positives before you commit them.",
+    body: "Paste HTTP traffic into Analyzer, or drop a scanner report into Import.",
     route: "/analyzer",
     primary: "Next",
   },
   {
-    title: "4. Review, retest, report",
-    body: "Findings shows everything with filters and expandable detail, inline editing, and retest tracking. When you are ready, Reports exports DOCX, PDF, XLSX, or JSON. That is the whole loop.",
+    title: "4. Review and export",
+    body: "Check each finding here, then export from Reports.",
     route: "/findings",
-    primary: "Start using it",
+    primary: "Done",
   },
 ];
 

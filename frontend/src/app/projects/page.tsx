@@ -82,25 +82,15 @@ export default function ProjectsPage() {
 
   return (
     <div className="grid gap-8">
-      <PageHead title="Projects">
-        One project per engagement. Everything else in the console works against the one selected in the bar above; each
-        gets a case number that stays with it.
-      </PageHead>
+      <PageHead title="Projects" />
 
       <div className="page-grid">
-        <section className="min-w-0 grid gap-2" aria-label="Case files">
-          <div className="flex items-baseline gap-3">
-            <h2 className="text-[15px] font-semibold">Case files</h2>
-            {projects.length > 0 && <span className="text-[13px] text-muted">{projects.length} in this account.</span>}
-          </div>
+        <section className="min-w-0 grid gap-2" aria-label="All projects">
           {loading ? (
             <Skeleton rows={3} />
           ) : projects.length === 0 ? (
             <div className="intake !min-h-[260px] cursor-default">
               <span className="text-[16px] font-semibold">No projects yet</span>
-              <span className="text-[13px] text-muted max-w-[46ch]">
-                A project holds an engagement&rsquo;s findings. Open the first one with the form beside this.
-              </span>
             </div>
           ) : (
             <ul className="bench divide-y divide-border/60">
@@ -115,7 +105,7 @@ export default function ProjectsPage() {
                         {active && <span className="text-[11px] text-accent font-semibold uppercase tracking-[0.06em] shrink-0">Open</span>}
                       </span>
                       <span className="flex flex-wrap gap-x-3 text-[12px] text-muted min-w-0">
-                        <span>{p.client || "No client recorded"}</span>
+                        <span>{p.client || "No client"}</span>
                         {p.scope && <span className="font-mono text-[11.5px] truncate" translate="no">{p.scope}</span>}
                         {p.created_at && <span>Opened {String(p.created_at).slice(0, 10)}</span>}
                       </span>
@@ -127,7 +117,7 @@ export default function ProjectsPage() {
                       onPointerEnter={() => token && warmProject(token, p.id)}
                       onFocus={() => token && warmProject(token, p.id)}
                     >
-                      {active ? "Case board" : "Open"}
+                      {active ? "Overview" : "Open"}
                     </button>
                     <button className="btn-sm-danger shrink-0" onClick={() => del(p)} aria-label={`Delete ${p.name}`}>
                       Delete
@@ -156,9 +146,8 @@ export default function ProjectsPage() {
             </label>
           </div>
           <button className="btn h-11 text-[15px]" onClick={create} disabled={creating || !form.name.trim()}>
-            {creating ? "Opening\u2026" : "Open project"}
+            {creating ? "Creating\u2026" : "Create project"}
           </button>
-          <p className="text-[12px] text-muted">It becomes the selected project, and gets the next case number.</p>
         </aside>
       </div>
     </div>

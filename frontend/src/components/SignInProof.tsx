@@ -61,14 +61,11 @@ function Picks({ label, options, at, onPick }: { label: string; options: string[
 }
 
 const TONE = { good: "text-accent", bad: "text-danger", held: "text-warn", quiet: "text-text" } as const;
-/** What was decided, and the engine's own sentence for why. */
-function Outcome({ tone, word, children, k }: { tone: keyof typeof TONE; word: string; children: ReactNode; k: string | number }) {
+/** What was decided. The evidence for it is on the panel above. */
+function Outcome({ tone, word, k }: { tone: keyof typeof TONE; word: string; k: string | number }) {
   return (
-    <div className="bench-foot min-h-[104px] sm:min-h-[88px] !px-4 !py-3.5" role="status">
-      <div key={k} className="case-body">
-        <p className={`text-[17px] font-semibold tracking-[-0.01em] ${TONE[tone]}`}>{word}</p>
-        <p className="mt-1 text-[13.5px] leading-relaxed text-muted max-w-[64ch]">{children}</p>
-      </div>
+    <div className="bench-foot min-h-[56px] flex items-center !px-4 !py-3" role="status">
+      <p key={k} className={`case-body text-[17px] font-semibold leading-snug tracking-[-0.01em] ${TONE[tone]}`}>{word}</p>
     </div>
   );
 }
@@ -93,12 +90,12 @@ function NextRequestPiece() {
       </div>
       <div className="px-4 pt-4 pb-5 grid gap-5">
         <div>
-          <p className="text-[12.5px] text-muted mb-2">Send this</p>
+          <p className="text-[12.5px] text-muted mb-2">Request</p>
           <pre className="text-[12.5px] leading-[1.7] whitespace-pre-wrap break-all" translate="no">{ASK.request.join("\n")}</pre>
         </div>
         <div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 mb-3">
-            <p className="text-[12.5px] text-muted">What came back?</p>
+            <p className="text-[12.5px] text-muted">Response</p>
             <Picks label="Choose what came back" options={ANSWERS.map((a) => a.pick)} at={at} onPick={(i) => (touch(), setAt(i))} />
           </div>
           <div className="scale-frame min-h-[88px]">
@@ -113,7 +110,7 @@ function NextRequestPiece() {
           </div>
         </div>
       </div>
-      <Outcome tone={s.tone} word={s.word} k={at ?? "none"}>{answer?.said ?? ASK.why}</Outcome>
+      <Outcome tone={s.tone} word={s.word} k={at ?? "none"} />
     </div>
   );
 }
@@ -133,13 +130,12 @@ function AccessPiece() {
   const current = ROWS[row];
   const marked = marks[row];
   const broken = ACCOUNTS.some((_, a) => breaks(row, a));
-  const names = ACCOUNTS.filter((_, a) => breaks(row, a));
 
   return (
     <div ref={ref} className="bench">
       <div role="table" aria-label="Which account received each address">
         <div role="row" className="access-row bench-bar !py-0 text-[12.5px] text-muted">
-          <span role="columnheader" className="access-path">Same request, four accounts</span>
+          <span role="columnheader" className="access-path"><span className="sr-only">Address</span></span>
           {ACCOUNTS.map((a) => <span key={a} role="columnheader">{a}</span>)}
         </div>
         {ROWS.map((r, i) => (
@@ -168,13 +164,9 @@ function AccessPiece() {
         <Picks label={`Who ${current.path} is meant for`} options={current.choices.map((c) => c.label)} at={marked} onPick={(i) => (touch(), mark(i))} />
       </div>
       {marked === null ? (
-        <Outcome tone="held" word="Not marked yet" k={`${row}-n`}>{current.unmarked}.</Outcome>
+        <Outcome tone="held" word={current.unmarked} k={`${row}-n`} />
       ) : (
-        <Outcome tone={broken ? "bad" : "good"} word={broken ? BROKEN : HOLDS} k={`${row}-${marked}`}>
-          {broken
-            ? `${names.join(" and ")} received the same content as Admin. It can go on file with both responses as proof.`
-            : "Everyone who got in was meant to."}
-        </Outcome>
+        <Outcome tone={broken ? "bad" : "good"} word={broken ? BROKEN : HOLDS} k={`${row}-${marked}`} />
       )}
     </div>
   );
@@ -206,7 +198,7 @@ function WatchPiece() {
     <div ref={ref} className="bench">
       <div className="bench-bar !px-4 justify-between">
         <span className="text-[13.5px] font-medium">{WATCHED.name}</span>
-        <span className={`text-[13px] font-medium transition-colors duration-200 ${listed ? "text-danger" : "text-muted"}`}>{listed ? "Urgent" : "On file"}</span>
+        <span className={`text-[13px] font-medium transition-colors duration-200 ${listed ? "text-danger" : "text-muted"}`}>{listed ? "Urgent" : ""}</span>
       </div>
       <div className="px-4 pt-6 pb-5">
         <div className="flex items-baseline justify-between gap-4">
@@ -233,12 +225,7 @@ function WatchPiece() {
         </div>
       </div>
       {/* Announced only when it changes, not on every day of the sweep. */}
-      <Outcome tone={listed ? "bad" : "quiet"} word={listed ? `${WATCHED.cve} is being exploited` : "Not on CISA’s list"} k={listed ? "yes" : "no"}>
-        {listed
-          ? "Known for months, urgent overnight. You get an alert, and every finding that names it moves up."
-          : "Checked again tomorrow, and every day the finding stays open."}
-      </Outcome>
-      <p className="px-4 py-2.5 border-t border-border/60 text-[12.5px] text-muted">Real dates, replayed from the public record.</p>
+      <Outcome tone={listed ? "bad" : "quiet"} word={listed ? `${WATCHED.cve} is being exploited` : "Not on CISA’s list"} k={listed ? "yes" : "no"} />
     </div>
   );
 }
@@ -268,34 +255,30 @@ function RetestPiece() {
           </div>
         ))}
       </div>
-      <Outcome tone={r.outcome === "fixed" ? "good" : "bad"} word={r.outcome === "fixed" ? "Fixed" : "Still there"} k={at}>{r.said}</Outcome>
+      <Outcome tone={r.outcome === "fixed" ? "good" : "bad"} word={r.outcome === "fixed" ? "Fixed" : "Still there"} k={at} />
     </div>
   );
 }
 
-const QUESTIONS: { id: string; ask: string; text: string; piece: ReactNode }[] = [
+const QUESTIONS: { id: string; ask: string; piece: ReactNode }[] = [
   {
     id: "real",
     ask: "Is it real?",
-    text: "When the evidence can’t settle a finding, you get the exact request that would. Send it from Burp, paste the answer back, and code reads it.",
     piece: <NextRequestPiece />,
   },
   {
     id: "access",
     ask: "Who else gets in?",
-    text: "Load the same requests from each account. You say who a page is for, and code proves who got in anyway.",
     piece: <AccessPiece />,
   },
   {
     id: "exploited",
     ask: "Is anyone using it?",
-    text: "Every CVE in your open findings is checked each day against CISA’s list of exploited vulnerabilities, long after the report has gone out.",
     piece: <WatchPiece />,
   },
   {
     id: "fixed",
     ask: "Is it fixed?",
-    text: "Retest sends one harmless request to a host in your scope, then sends it again. A fix that reached only some of the servers doesn’t pass.",
     piece: <RetestPiece />,
   },
 ];
@@ -334,13 +317,12 @@ export default function SignInProof() {
               ))}
             </ol>
           </nav>
-          <div>
+          <div className="q-items">
             {QUESTIONS.map((q, i) => (
-              <article key={q.id} id={q.id} data-q={i} className="py-12 lg:py-10 lg:min-h-screen flex flex-col justify-center">
+              <article key={q.id} id={q.id} data-q={i} className="q-item py-12 lg:py-6 flex flex-col justify-center">
                 <h3 className="lg:sr-only text-[34px] sm:text-[44px] leading-[1.02] font-bold tracking-[-0.035em] mb-4" style={{ fontStretch: "108%" }}>
                   {q.ask}
                 </h3>
-                <p className="text-[17px] text-muted leading-relaxed mb-7 max-w-[56ch]">{q.text}</p>
                 {q.piece}
               </article>
             ))}

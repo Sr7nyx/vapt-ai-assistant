@@ -95,18 +95,13 @@ export default function RetestPage() {
     });
   }, [token, projectId, round, cacheKey]);
 
-  const head = (
-    <PageHead title="Retest">
-      A round of retesting as one piece of work: what is still open, what came back, and what the client can be told.
-      Derived from each finding&rsquo;s retest history, so it cannot drift out of step with the findings.
-    </PageHead>
-  );
+  const head = <PageHead title="Retest" />;
 
   if (!projectId) {
     return (
       <div className="grid gap-8">
         {head}
-        <p className="text-[14px] text-muted">Pick a project in the bar above to see its retest rounds.</p>
+        <p className="text-[14px] text-muted">Pick a project above.</p>
       </div>
     );
   }
@@ -149,7 +144,7 @@ export default function RetestPage() {
       key: "covered",
       label: "Retested",
       state: nothingToDo ? "skipped" : data.covered === data.total ? "done" : data.covered ? "active" : "pending",
-      detail: nothingToDo ? "Nothing open to retest" : `${data.covered} of ${data.total} \u00b7 ${data.coverage_pct}% of the round`,
+      detail: nothingToDo ? "Nothing open to retest" : `${data.covered} of ${data.total}`,
       extra: !nothingToDo && (
         <span className="block h-1 mt-2 rounded-full bg-white/5 overflow-hidden">
           <span className="grow-x block h-full rounded-full bg-accent/70" style={{ width: `${data.coverage_pct}%` }} />
@@ -160,7 +155,7 @@ export default function RetestPage() {
       key: "fixed",
       label: "Fixed",
       state: tally("Fixed") ? "done" : "pending",
-      detail: `${tally("Fixed")} \u00b7 ${d.remediation_pct}% of what was retested`,
+      detail: `${tally("Fixed")} \u00b7 ${d.remediation_pct}%`,
     },
     {
       key: "open",
@@ -172,7 +167,7 @@ export default function RetestPage() {
       key: "regressed",
       label: "Regressed",
       state: d.regressed.length ? "failed" : "pending",
-      detail: d.regressed.length ? `${d.regressed.length} closed before, and back` : "None came back",
+      detail: d.regressed.length ? `${d.regressed.length} came back` : "None",
     },
     {
       key: "accepted",
@@ -192,7 +187,6 @@ export default function RetestPage() {
           {d.regressed.length > 0 && (
             <div className="grid gap-2">
               <h2 className="text-[15px] font-semibold text-danger">Regressed</h2>
-              <p className="text-[13px] text-muted">Previously closed, and back. This matters more than a finding that was never fixed.</p>
               <ul className="bench divide-y divide-border/60">
                 {d.regressed.map((r) => (
                   <li key={r.id} className="flex items-center gap-3 px-3 py-2.5">
@@ -207,12 +201,12 @@ export default function RetestPage() {
           )}
 
           {nothingToDo ? (
-            <p className="text-[14px] text-muted">Nothing to retest. Every finding in this project is closed, or none has been committed yet.</p>
+            <p className="text-[14px] text-muted">Nothing to retest.</p>
           ) : outstanding.length > 0 ? (
             <div className="grid gap-2">
               <div className="flex items-baseline gap-3">
                 <h2 className="text-[15px] font-semibold">Still to retest</h2>
-                <span className="text-[13px] text-muted">{outstanding.length} open in this round, worst first.</span>
+                <span className="text-[13px] text-muted">{outstanding.length}</span>
               </div>
               <ul className="bench divide-y divide-border/60">
                 {outstanding.map((c) => (
@@ -238,7 +232,7 @@ export default function RetestPage() {
               </ul>
             </div>
           ) : (
-            <p className="text-[14px] text-accent">Every finding in this round has an outcome recorded.</p>
+            <p className="text-[14px] text-accent">Round complete.</p>
           )}
 
           {data.tested.length > 0 && (
@@ -283,10 +277,6 @@ export default function RetestPage() {
               ) : undefined
             }
           />
-          <p className="text-[12px] text-muted">
-            Remediation is measured against what was retested in this round, not against every finding, so an incomplete
-            round is not reported as a poor remediation rate.
-          </p>
         </aside>
       </div>
 

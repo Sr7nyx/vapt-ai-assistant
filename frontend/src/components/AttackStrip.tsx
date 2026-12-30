@@ -39,7 +39,7 @@ export default function AttackStrip({ projectId }: { projectId: number | null })
   if (!projectId) {
     return (
       <p className="text-sm text-muted">
-        Select a project to see which phases of an attack its findings sit in.
+        Pick a project above.
       </p>
     );
   }
@@ -47,14 +47,7 @@ export default function AttackStrip({ projectId }: { projectId: number | null })
   if (data.tactics.length === 0) {
     return (
       <p className="measure text-sm text-muted">
-        No finding in this project maps to a technique yet.
-        {data.unmapped > 0 && (
-          <>
-            {" "}
-            {data.unmapped} could not be mapped and are left unassigned rather than given a
-            nearest match.
-          </>
-        )}
+        None mapped yet.
       </p>
     );
   }
@@ -87,18 +80,7 @@ export default function AttackStrip({ projectId }: { projectId: number | null })
         ))}
       </div>
 
-      <p className="measure text-xs text-muted">
-        Each finding is counted once, against the primary technique for its weakness class.
-        {data.unmapped > 0 && (
-          <>
-            {" "}
-            {data.unmapped} finding{data.unmapped === 1 ? "" : "s"} could not be mapped and{" "}
-            {data.unmapped === 1 ? "is" : "are"} excluded rather than assigned a nearest match.
-          </>
-        )}{" "}
-        ATT&amp;CK describes post-compromise behaviour on endpoints, so this is indicative
-        context rather than observed adversary activity.
-      </p>
+      {data.unmapped > 0 && <p className="text-[12px] text-muted"><span className="text-text">{data.unmapped}</span> not mapped</p>}
     </div>
   );
 }

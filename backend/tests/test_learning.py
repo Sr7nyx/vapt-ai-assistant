@@ -64,7 +64,7 @@ class TestCalibration:
         events = [ev(i, "False Positive") for i in range(1, 3)]
         c = learning.calibration(findings, events)
         assert c["calibration_error"] is not None
-        assert "closely" in c["verdict"]
+        assert "matches" in c["verdict"]
 
     def test_a_thin_bucket_is_marked_unreliable(self):
         """Three findings cannot establish a rate, and presenting one would be
@@ -233,7 +233,7 @@ class TestVerifierGaps:
     def test_full_coverage_says_so(self):
         g = learning.verifier_gaps([self.fnd(1, "Missing CSP", "CWE-693", "CONFIRMED")])
         assert g["gaps"] == []
-        assert "evidence quality" in g["recommendation"]
+        assert "every finding class" in g["recommendation"]
 
     def test_empty_input_does_not_raise(self):
         g = learning.verifier_gaps([])

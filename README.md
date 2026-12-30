@@ -108,12 +108,12 @@ findings are mapped to OWASP Top 10:2025, PCI DSS 4.0, CWE and MITRE ATT&CK.
 
 ![A SQL injection finding, proven in code on both affected addresses](docs/screenshots/finding.png)
 
-### Next request to send
+### Next request
 
 For a finding still held for review, the exact request that would prove or disprove it,
 ready for Burp Repeater. Paste the response back and code decides.
 
-![Next request to send: a request, the pasted response, and the result "This proves it"](docs/screenshots/next-request.png)
+![Next request: a request, the pasted response, and the result "Proven"](docs/screenshots/next-request.png)
 
 ### Retest now
 

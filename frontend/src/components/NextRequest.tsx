@@ -15,9 +15,9 @@ import { useToast } from "./Toast";
  */
 
 const OUTCOME: Record<AnswerReading["outcome"], { word: string; tone: string }> = {
-  proven: { word: "This proves it", tone: "text-accent" },
-  disproven: { word: "This disproves it", tone: "text-danger" },
-  open: { word: "This does not settle it", tone: "text-warn" },
+  proven: { word: "Proven", tone: "text-accent" },
+  disproven: { word: "Disproven", tone: "text-danger" },
+  open: { word: "Not settled", tone: "text-warn" },
 };
 
 const SESSION = "<SESSION>";
@@ -121,7 +121,7 @@ export default function NextRequest({ findingId, onRecorded }: { findingId: numb
           {plan.blanks.map((b) => (
             <label key={b.name} className="grid gap-1 content-between">
               <span className="text-[13px] text-muted leading-snug">
-                {b.means}{b.name === SESSION && ". It stays on this page and is not saved"}
+                {b.means}{b.name === SESSION && " (not saved)"}
               </span>
               <input
                 className="input font-mono text-[13px]"
@@ -156,12 +156,12 @@ export default function NextRequest({ findingId, onRecorded }: { findingId: numb
               {s.note && <p className="px-3 pb-2.5 text-[12.5px] text-muted leading-relaxed">{s.note}</p>}
               <div className="bench-foot">
                 <label className="grid gap-1.5">
-                  <span className="text-[12px] text-muted">Response</span>
+                  <span className="text-[12px] text-muted">Paste the response</span>
                   <textarea
                     className="input font-mono text-[12px] min-h-[92px]"
                     value={answers[i] || ""}
                     onChange={(e) => change(i, e.target.value)}
-                    placeholder={"Paste the server's full response, starting with HTTP/1.1 200 OK"}
+                    placeholder={"HTTP/1.1 200 OK"}
                     spellCheck={false}
                   />
                 </label>
@@ -171,7 +171,7 @@ export default function NextRequest({ findingId, onRecorded }: { findingId: numb
         })}
       </ol>
       <p className="text-[12.5px] text-muted -mt-2">
-        Paste the request into Burp Repeater, for <span className="font-mono" translate="no">{plan.scheme}://{plan.host}</span>. Nothing is sent from this page.
+        Send it from Burp Repeater to <span className="font-mono" translate="no">{plan.scheme}://{plan.host}</span>
       </p>
 
       <dl className="grid gap-2">
@@ -188,7 +188,7 @@ export default function NextRequest({ findingId, onRecorded }: { findingId: numb
             <p className={`text-[18px] font-semibold tracking-[-0.01em] ${OUTCOME[reading.outcome].tone}`}>{OUTCOME[reading.outcome].word}</p>
             <p className="text-[14px] leading-relaxed measure">{reading.summary}</p>
             {reading.outcome === "disproven" && !reading.decides && reading.assets > 1 && (
-              <p className="text-[13px] text-muted">This asset is clear. The finding stays open until the others are checked too.</p>
+              <p className="text-[13px] text-muted">This asset is clear. Others still need checking.</p>
             )}
           </div>
           <div className="flex flex-wrap gap-2">

@@ -249,7 +249,7 @@ export default function ImportPage() {
 
   const commit = async (subset?: Candidate[]) => {
     if (!projectId) {
-      notify("Pick a project in the bar above first.", "error");
+      notify("Pick a project first.", "error");
       return;
     }
     const batch = (subset && subset.length ? subset : shown.map((r) => r.c)).map(applyDefaults);
@@ -286,13 +286,9 @@ export default function ImportPage() {
     <div className="grid gap-8">
       <header className="grid gap-1.5">
         <h1 className="text-[22px] font-semibold tracking-[-0.015em]">Import</h1>
-        <p className="text-[14px] text-muted max-w-[78ch]">
-          Bring scanner output in. Code parses it and compares it with what the project already holds; each claim is checked
-          against its own evidence; a model argues the rest only when you ask.
-        </p>
       </header>
 
-      <div className="grid xl:grid-cols-[minmax(0,1fr)_360px] gap-8 items-start">
+      <div className={`grid gap-8 items-start ${hasManifest || started ? "xl:grid-cols-[minmax(0,1fr)_360px]" : ""}`}>
         {/* The specimen: the scanners' manifest. */}
         <section
           className="min-w-0 grid gap-3"
@@ -335,8 +331,7 @@ export default function ImportPage() {
               </span>
               <span className="text-[17px] font-semibold">{parsing ? "Parsing\u2026" : "Drop scanner reports here"}</span>
               <span className="text-[13px] text-muted max-w-[52ch]">
-                Burp XML, ZAP (JSON, XML or HTML report), Nessus, Nmap XML, CSV. Parsed by code on the server; no model is
-                called until you ask for triage.
+                Burp, ZAP, Nessus, Nmap or CSV
               </span>
               {!parsing && <span className="btn-sm mt-2 pointer-events-none">Choose files</span>}
             </button>
@@ -364,7 +359,6 @@ export default function ImportPage() {
               </div>
               <div className="flex items-center justify-between gap-3 px-3 py-2 border-b border-border/70 text-[12px] text-muted">
                 <MasterCheckbox allSelected={sel.allSelected} someSelected={sel.someSelected} onToggle={sel.toggleAll} label="Select all shown" />
-                <span>Worst first, as reported</span>
               </div>
               <div ref={scroller} className="bench-scroll pane-scroll relative">
                 <div ref={beam} className="bench-beam invisible" aria-hidden="true" />
@@ -395,13 +389,13 @@ export default function ImportPage() {
                         <div className="manifest-state">
                           {it ? (
                             <>
-                              {it.verify === "CONFIRMED" && <span className="text-accent">confirmed in code</span>}
-                              {it.verify === "REFUTED" && <span className="text-danger">refuted in code</span>}
+                              {it.verify === "CONFIRMED" && <span className="text-accent">confirmed</span>}
+                              {it.verify === "REFUTED" && <span className="text-danger">refuted</span>}
                               {it.verify === "NOT APPLICABLE" && <span className="text-warn">not applicable</span>}
                               {it.skipped ? (
                                 <span className="text-muted/80">{it.skipped}</span>
                               ) : it.reviewing ? (
-                                <span className="text-suspect">arguing…</span>
+                                <span className="text-suspect">reviewing…</span>
                               ) : it.verdict ? (
                                 <span data-verdict={i} className={`verdict-stamp ${verdictTone(it.verdict)}`}>{it.verdict}</span>
                               ) : it.queued ? (
@@ -416,9 +410,9 @@ export default function ImportPage() {
                     );
                   })}
                   {shown.length > ROW_CAP && (
-                    <li className="px-3 py-3 text-[12px] text-muted">{shown.length - ROW_CAP} more not shown; they are included in Commit all.</li>
+                    <li className="px-3 py-3 text-[12px] text-muted">{shown.length - ROW_CAP} more. All are included when you commit.</li>
                   )}
-                  {shown.length === 0 && <li className="px-3 py-6 text-[13px] text-muted">Every candidate is hidden by the filters above.</li>}
+                  {shown.length === 0 && <li className="px-3 py-6 text-[13px] text-muted">All hidden by the filters.</li>}
                 </ul>
               </div>
               <div className="bench-foot flex flex-wrap items-center gap-2">
@@ -457,28 +451,17 @@ export default function ImportPage() {
               done={!running}
               failed={failed}
             />
-          ) : (
-            <div className="grid gap-2">
-              <h2 className="text-[15px] font-semibold">How intake works</h2>
-              <ol className="grid gap-2 text-[13px] text-muted">
-                <li><span className="text-text">Parse</span> and <span className="text-text">compare</span> run the moment files land: code only, nothing spent.</li>
-                <li><span className="text-text">Verify</span> checks each candidate&rsquo;s claim against its own evidence.</li>
-                <li><span className="text-text">Challenge</span> is the one model step, and only when you ask: a reviewer argues each candidate code could not settle, after passing known-answer checks.</li>
-              </ol>
-            </div>
-          )}
+          ) : null}
 
           {delta && delta.regressed > 0 && (
             <Notice tone="danger">
-              {delta.regressed} finding{delta.regressed === 1 ? " was" : "s were"} previously closed and{" "}
-              {delta.regressed === 1 ? "has" : "have"} come back. Regressions matter more than new findings: something that was
-              fixed no longer is.
+              {delta.regressed} closed finding{delta.regressed === 1 ? " has" : "s have"} come back.
             </Notice>
           )}
           {absent.length > 0 && (
             <details className="pipe-log">
               <summary>{absent.length} open finding{absent.length === 1 ? "" : "s"} not in this scan</summary>
-              <p className="text-[12px] text-muted mt-2">Not marked fixed: a scan that did not cover something is not evidence it is gone.</p>
+              <p className="text-[12px] text-muted mt-2">Left open. The scan may not have covered them.</p>
               <ul className="grid gap-1 mt-2">
                 {absent.slice(0, 12).map((a) => (
                   <li key={a.id} className="flex items-center gap-2 text-[12px]">
@@ -494,7 +477,7 @@ export default function ImportPage() {
           {hasManifest && (
             <>
               <div className="grid gap-2">
-                <h2 className="text-[15px] font-semibold">Log findings as</h2>
+                <h2 className="text-[15px] font-semibold">Save as</h2>
                 <div className="grid grid-cols-2 gap-2">
                   <Select label="Environment" value={environment} onChange={setEnvironment} options={ENVIRONMENTS} />
                   <Select label="Status" value={status} onChange={setStatus} options={STATUSES} />
@@ -514,16 +497,11 @@ export default function ImportPage() {
                     )}
                   </button>
                 )}
-                {!triaged && !running && (
-                  <p className="text-[12px] text-muted">
-                    All are checked in code first; {reviewer ? `${reviewer} argues` : "the reviewer argues"} the actionable ones
-                    (up to 20, most severe first). Uses one demo run.
-                  </p>
-                )}
+                {!triaged && !running && actionable > 20 && <p className="text-[12px] text-muted">AI reviews the 20 most severe.</p>}
                 <button className={triaged ? "btn h-11 text-[15px]" : "btn-sm"} onClick={() => commit()} disabled={committing || running || !shown.length}>
                   {committing ? `Committing${commitProgress ? ` ${commitProgress}` : "\u2026"}` : `Commit ${shown.length} shown`}
                 </button>
-                {!projectId && <p className="text-[12px] text-warn">Pick a project in the bar above to commit.</p>}
+                {!projectId && <p className="text-[12px] text-warn">Pick a project to commit.</p>}
                 <SelectionBar count={sel.count} noun="candidate" onClear={sel.clear}>
                   <button className="btn-sm" onClick={() => commit(sel.selectedItems.map((r) => r.c))} disabled={committing}>
                     {committing ? "Committing\u2026" : `Commit ${sel.count} selected`}

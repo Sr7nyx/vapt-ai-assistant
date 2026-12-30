@@ -418,7 +418,7 @@ export default function LatentPrint({
       role="img"
       aria-label={
         label ||
-        "A fingerprint under a forensic loupe. Under the glass its ridges are lines of HTTP evidence; three ridge endings are circled as findings, and one of them is struck out after review."
+        "Fingerprint with three findings marked on it"
       }
     >
       {/* The ridge paths, once; both evidence layers refer to them. */}

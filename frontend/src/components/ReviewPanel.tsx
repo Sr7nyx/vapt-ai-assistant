@@ -127,6 +127,8 @@ export default function ReviewPanel({
   headless?: boolean;
 }) {
   if (!review && !verdict && !verification) return null;
+  // The reviewer's own verdict is on the chip already.
+  const cautions = (review?.cautions || []).filter((c) => !c.startsWith("Reviewer: "));
 
   // The "not reviewed" note only applies when there is a review object and no
   // verdict to show; with a verdict present we render the resolution instead.
@@ -134,11 +136,11 @@ export default function ReviewPanel({
     if (review.unavailable) {
       return (
         <div className="rounded-lg border border-border/60 px-3 py-2 text-xs text-muted">
-          Skeptical review {review.unavailable}. The finding has not been independently audited.
+          Not reviewed: {review.unavailable}.
         </div>
       );
     }
-    if (review.warnings.length === 0 && review.cautions.length === 0) return null;
+    if (review.warnings.length === 0 && cautions.length === 0) return null;
   }
 
   return (
@@ -158,7 +160,7 @@ export default function ReviewPanel({
             <BasisChip verdict={verdict} />
             <span className="text-xs text-muted">
               {verdict.confidence_label} confidence
-              {verdict.auto_set && verdict.resolved_status !== "Need Review" ? " - status set automatically" : ""}
+              {verdict.auto_set && verdict.resolved_status !== "Need Review" ? ", set automatically" : ""}
             </span>
           </div>
           {verdict.confidence > 0 && (
@@ -172,7 +174,7 @@ export default function ReviewPanel({
           <p className="text-xs text-muted mt-1.5">{verdict.rationale}</p>
           {verdict.resolved_status === "Need Review" && verdict.needs && (
             <p className="text-xs mt-1.5">
-              <span className="text-muted">What would settle it: </span>
+              <span className="text-muted">Needs: </span>
               {verdict.needs}
             </p>
           )}
@@ -181,36 +183,12 @@ export default function ReviewPanel({
       {verification && verification.status !== "INSUFFICIENT" && (
         <div className="px-3 py-2 border-b border-border/60">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-xs text-muted uppercase tracking-wide">Deterministic check</span>
+            <span className="text-xs text-muted uppercase tracking-wide">Code check</span>
             <VerifiedChip verification={verification} />
           </div>
-          <p className="text-xs text-muted mt-1.5">
-            Checked by parsing the evidence, not by asking a model.
-            {verification.instances?.length ? (
-              <>
-                {" "}
-                Each of the {verification.instances.length} affected asset(s) was checked against its own
-                request and response.
-              </>
-            ) : verification.exchange_count ? (
-              <>
-                {" "}
-                {verification.exchange_id ? (
-                  <>
-                    Run against{" "}
-                    <span className="text-text font-mono">{verification.exchange_id}</span> of{" "}
-                    {verification.exchange_count} in this evidence.
-                  </>
-                ) : (
-                  <>
-                    The evidence holds {verification.exchange_count} exchanges and the finding does
-                    not say which it refers to, so nothing was checked against a possibly unrelated
-                    response.
-                  </>
-                )}
-              </>
-            ) : null}
-          </p>
+          {!verification.instances?.length && !verification.exchange_id && !!verification.exchange_count && (
+            <p className="text-xs text-muted mt-1.5">Not checked: {verification.exchange_count} exchanges here, and the finding doesn&rsquo;t say which.</p>
+          )}
           <ul className="mt-2 grid gap-1">
             {verification.checks
               .filter((c) => c.status !== "INSUFFICIENT")
@@ -231,7 +209,7 @@ export default function ReviewPanel({
 
       {review?.reviewed && (
       <div className="px-3 py-2 border-b border-border/60 flex items-center gap-2 flex-wrap">
-        <span className="text-xs text-muted uppercase tracking-wide">Skeptical review</span>
+        <span className="text-xs text-muted uppercase tracking-wide">AI review</span>
         {review.reviewed && <span className={`chip ${tone(review.verdict)}`}>{review.verdict}</span>}
         {review.confidence && <span className="chip">confidence: {review.confidence}</span>}
         {review.false_positive_risk && <span className="chip">FP risk: {review.false_positive_risk}</span>}
@@ -243,7 +221,7 @@ export default function ReviewPanel({
             <div>
               <span className="text-muted">Known-answer checks: </span>
               <span className={review.calibration === "passed" ? "text-accent" : "text-warn"}>
-                {review.calibration === "passed" ? "passed" : review.calibration === "failed" ? "failed - its opinion decides nothing" : "not run - its opinion decides nothing"}
+                {review.calibration === "passed" ? "passed" : review.calibration === "failed" ? "failed, so ignored" : "not run, so ignored"}
               </span>
             </div>
           )}
@@ -266,12 +244,12 @@ export default function ReviewPanel({
 
       {review && (
         (review.severity_disagreement && review.reviewer_severity) || review.exploitability || review.reasoning ||
-        review.evidence_needed || review.warnings.length > 0 || review.cautions.length > 0
+        review.evidence_needed || review.warnings.length > 0 || cautions.length > 0
       ) && (
       <div className="px-3 py-2 grid gap-2 text-sm">
         {review.severity_disagreement && review.reviewer_severity && (
           <div className="text-warn text-xs">
-            Reviewer disagrees on severity and would rate this {review.reviewer_severity}.
+            Reviewer rates this {review.reviewer_severity}.
           </div>
         )}
         {review.exploitability && (
@@ -282,9 +260,9 @@ export default function ReviewPanel({
           <Line label="Evidence still needed">{review.evidence_needed}</Line>
         )}
 
-        {(review.warnings.length > 0 || review.cautions.length > 0) && (
+        {(review.warnings.length > 0 || cautions.length > 0) && (
           <div className="border-t border-border/60 pt-2 grid gap-1">
-            <div className="text-xs text-muted">Verification signals</div>
+            <div className="text-xs text-muted">Flags</div>
             {review.grounding && (
               <div className="text-xs">
                 Evidence grounding:{" "}
@@ -295,13 +273,13 @@ export default function ReviewPanel({
             )}
             {review.injection && (
               <div className="text-xs text-danger">
-                Prompt-injection indicators were found in the source material.
+                Possible prompt injection in the evidence.
               </div>
             )}
             {review.warnings.map((w, i) => (
               <div key={`w${i}`} className="text-xs text-danger">{w}</div>
             ))}
-            {review.cautions.map((c, i) => (
+            {cautions.map((c, i) => (
               <div key={`c${i}`} className="text-xs text-warn">{c}</div>
             ))}
           </div>

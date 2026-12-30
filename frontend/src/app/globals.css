@@ -483,15 +483,9 @@ html[data-motion="reduced"] .reading-zone::after { animation: none; display: non
   .connector .seg { @apply relative flex-1 h-px bg-border; }
   /* Review is the stretch that carries data, so it is given the room for it. */
   .connector-review { flex-grow: 2.6; min-width: 150px; }
-  /* The stage a station opens is named on the line, just before it. */
-  .stage-label {
-    @apply shrink-0 text-[10.5px] font-semibold uppercase text-muted/60 whitespace-nowrap;
-    letter-spacing: 0.09em;
-  }
   /* Seven stations and their stage names need about 1240px; under that the names go
      before the stations start to collide. */
   @media (max-width: 1239px) {
-    .stage-label { display: none; }
     .connector { @apply mx-2; }
     .connector-review { flex-grow: 1.8; min-width: 130px; }
   }
@@ -524,7 +518,7 @@ html[data-motion="reduced"] .reading-zone::after { animation: none; display: non
     .custody { --tier-h: 48px; }
     .custody-line { height: 54px; padding-top: 0; }
     .evidence-marker { top: calc(50% - 18px); }
-    .stage-label, .station-note, .connector-note, .station .count { display: none; }
+    .station-note, .connector-note, .station .count { display: none; }
     .station:not(.is-on) .lbl { @apply sr-only; }
     .station.is-on .lbl { @apply absolute left-[11px] -translate-x-1/2 top-[34px] text-[11.5px]; }
     .station-wrap:first-child .station.is-on .lbl { @apply left-0 translate-x-0; }
@@ -959,6 +953,13 @@ html[data-motion="reduced"] .reading-zone::after { animation: none; display: non
   .pick:hover { @apply text-text; border-color: #4a534c; }
   .pick.is-on { @apply bg-bone text-[#141614] border-bone font-medium; }
 
+  /* Closer than a screen apart, so the next one is already in view. The space at
+     both ends lets the first and last still reach the middle, beside the list. */
+  @media (min-width: 1024px) {
+    .q-items { padding-block: 15vh; }
+    .q-item { min-height: 70vh; scroll-margin-top: 15vh; }
+  }
+
   /* The questions hang on the custody line; it fills as they are answered. */
   .q-line { @apply relative grid gap-9; }
   .q-line::before,
@@ -1046,9 +1047,6 @@ html[data-motion="reduced"] .reading-zone::after { animation: none; display: non
     @apply absolute left-0 top-0 bottom-0 w-[2px];
     background: currentColor;
     transform-origin: 50% 0;
-  }
-  .det-label {
-    @apply text-[10.5px] uppercase tracking-[0.16em] text-muted leading-none;
   }
   .det-word {
     @apply text-[19px] leading-tight font-semibold tracking-[-0.01em];
