@@ -7,6 +7,7 @@ import { ago, forgetLastAccount, LastAccount, loadLastAccount } from "@/lib/last
 
 /** Past this the ordinary button shows, whatever the lookup is still doing. */
 const LOOKUP_MS = 900;
+const FORGOT = "vapt:account-forgotten";
 
 function GoogleMark({ size = 17 }: { size?: number }) {
   return (
@@ -51,7 +52,7 @@ function Avatar({ account }: { account: LastAccount }) {
  * and Google is told which one, so a click goes straight through if that account
  * is still signed in there. Everyone else gets the ordinary button.
  */
-export default function SignInActions() {
+export default function SignInActions({ again = false }: { /** The second one on the page. */ again?: boolean }) {
   // undefined: still finding out.
   const [last, setLast] = useState<LastAccount | null | undefined>(undefined);
   const [leaving, setLeaving] = useState<"last" | "other" | null>(null);
@@ -85,7 +86,7 @@ export default function SignInActions() {
       // Sent back by the server (auth.ts): Google let them in but gave no way to
       // keep the session alive, which takes one approval.
       const url = new URL(window.location.href);
-      if (url.searchParams.has("approve") && !resumed.current) {
+      if (!again && url.searchParams.has("approve") && !resumed.current) {
         resumed.current = true;
         window.history.replaceState(null, "", "/");
         if (found) {
@@ -102,10 +103,14 @@ export default function SignInActions() {
       setApproving(false);
     };
     window.addEventListener("pageshow", onShow);
+    // Forgotten in one place on the page is forgotten in the other.
+    const onForgot = () => setLast(null);
+    window.addEventListener(FORGOT, onForgot);
     return () => {
       live = false;
       clearTimeout(cap);
       window.removeEventListener("pageshow", onShow);
+      window.removeEventListener(FORGOT, onForgot);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -121,7 +126,7 @@ export default function SignInActions() {
     setNote("");
     if (await forgetLastAccount()) {
       refocus.current = true;
-      setLast(null);
+      window.dispatchEvent(new Event(FORGOT));
     } else setNote("Couldn’t forget this account. Try again.");
   };
 
@@ -185,17 +190,19 @@ export default function SignInActions() {
           <button
             ref={signInRef}
             type="button"
-            className="btn flex-1 h-11 min-h-[44px] text-[15px]"
+            className={`btn h-11 min-h-[44px] text-[15px] ${again ? "w-full sm:w-72" : "flex-1"}`}
             disabled={!!leaving}
             onClick={() => go("other", { prompt: "consent" })}
           >
             <GoogleMark />
             {leaving ? "Opening Google…" : "Sign in with Google"}
           </button>
-          {/* flex: the link stretches to the button's height. */}
-          <div className="sm:w-60 flex h-11">
-            <GithubButton full label="See how it&rsquo;s tested" href={EVAL_URL} />
-          </div>
+          {!again && (
+            // flex: the link stretches to the button's height.
+            <div className="sm:w-60 flex h-11">
+              <GithubButton full label="See how it&rsquo;s tested" href={EVAL_URL} />
+            </div>
+          )}
         </div>
       )}
       <p role="status" className={`text-[13px] text-danger ${note ? "mt-2" : ""}`}>

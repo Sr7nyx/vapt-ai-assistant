@@ -3,6 +3,8 @@ import { CSSProperties, useEffect, useRef, useState } from "react";
 import LatentField from "./LatentField";
 import LatentPrint, { PrintHold } from "./LatentPrint";
 import SignInActions from "./SignInActions";
+import SignInClose from "./SignInClose";
+import SignInProof from "./SignInProof";
 import { SourceFooter } from "./SourceLinks";
 import { CASES, STEPS, SignInCase } from "@/lib/signinCases";
 
@@ -17,6 +19,10 @@ import { CASES, STEPS, SignInCase } from "@/lib/signinCases";
  * followed through the six steps it would pass in the app. The visitor picks which
  * of the three to follow, on the print or under it; the default is the one the
  * scanner got wrong, because that is the headline happening.
+ *
+ * The first screen stops just short of the window, so the next heading shows and
+ * says there is more: SignInProof (use a piece of the product), SignInClose (the
+ * measurement and the way in again).
  */
 
 const TONE: Record<SignInCase["standing"], { text: string; node: string }> = {
@@ -47,7 +53,8 @@ export default function SignInGate() {
   };
 
   return (
-    <div className="relative min-h-screen w-full overflow-hidden">
+    <>
+    <div className="relative w-full overflow-hidden">
       {/* The room stays behind the print: faint, and dark where the print and the
           words are, so there is one set of ridges to look at. */}
       <div className="absolute inset-0 opacity-60">
@@ -61,7 +68,7 @@ export default function SignInGate() {
         }}
       />
 
-      <div className="relative z-10 min-h-screen flex flex-col w-full max-w-[1440px] mx-auto px-6 lg:px-10">
+      <div className="relative z-10 min-h-[calc(100svh-48px)] flex flex-col w-full max-w-[1440px] mx-auto px-6 lg:px-10">
         <header className="flex items-center justify-between gap-6 h-16 shrink-0">
           {/* The old eyebrow's words now say what the product is, beside its name. */}
           <div className="flex items-baseline gap-3 min-w-0">
@@ -70,7 +77,10 @@ export default function SignInGate() {
             </span>
             <span className="hidden sm:inline text-[13px] text-muted truncate">AI-assisted vulnerability analysis</span>
           </div>
-          <SourceFooter className="hidden sm:flex" />
+          <div className="hidden sm:flex items-center gap-6">
+            <a href="#questions" className="text-[13px] font-medium underline-offset-4 hover:underline">What it does</a>
+            <SourceFooter />
+          </div>
         </header>
 
         <div className="flex-1 flex items-center py-8 lg:py-6">
@@ -110,7 +120,7 @@ export default function SignInGate() {
 
             {/* Sized by the window's height as well as its width, so the whole print
                 is on screen beside the claim. */}
-            <div className="mx-auto lg:mx-0 w-full max-w-[400px] lg:w-[min(500px,38vw,calc((100vh-352px)*0.84))] lg:max-w-none lg:min-w-[300px] xl:mr-[212px]">
+            <div className="mx-auto lg:mx-0 w-full max-w-[400px] lg:w-[min(500px,38vw,calc((100vh-392px)*0.84))] lg:max-w-none lg:min-w-[300px] xl:mr-[212px]">
               {/* A click or tap turns the whole print into its evidence and back: on a
                   touch screen it is the only way to see it. */}
               <div onClick={(e) => !(e.target as HTMLElement).closest("button") && holdFor(hold === "all" ? null : "all")}>
@@ -192,5 +202,8 @@ export default function SignInGate() {
         </section>
       </div>
     </div>
+    <SignInProof />
+    <SignInClose />
+    </>
   );
 }

@@ -951,6 +951,83 @@ html[data-motion="reduced"] .reading-zone::after { animation: none; display: non
   html[data-motion="reduced"] .case-body { animation: none; }
   @media (prefers-reduced-motion: reduce) { html[data-motion="system"] .case-body { animation: none; } }
 
+  /* Below the first screen of the sign-in page (SignInProof, SignInClose). */
+  .pick {
+    @apply h-9 sm:h-8 px-3 rounded border border-border text-[13px] text-muted;
+    transition: color 150ms var(--ease-out), background-color 150ms var(--ease-out), border-color 150ms var(--ease-out);
+  }
+  .pick:hover { @apply text-text; border-color: #4a534c; }
+  .pick.is-on { @apply bg-bone text-[#141614] border-bone font-medium; }
+
+  /* The questions hang on the custody line; it fills as they are answered. */
+  .q-line { @apply relative grid gap-9; }
+  .q-line::before,
+  .q-line::after { content: ""; @apply absolute left-[4px] w-px; top: 0.6em; bottom: 0.6em; font-size: 44px; background: #29302b; }
+  .q-line::after { background: #e9e6dc; transform: scaleY(var(--at)); transform-origin: top; transition: transform 0.6s var(--ease-instrument); }
+  .q-ask {
+    @apply relative block pl-9 font-bold text-text/40 hover:text-text/70;
+    font-size: clamp(34px, 3.4vw, 50px);
+    line-height: 1.02;
+    letter-spacing: -0.035em;
+    font-stretch: 108%;
+    transition: color 0.35s var(--ease-out);
+  }
+  .q-ask.is-on { @apply text-text; }
+  .q-node {
+    @apply absolute left-0 rotate-45 border border-muted bg-bg;
+    width: 9px; height: 9px; top: calc(0.51em - 4px);
+    transition: background-color 0.3s var(--ease-out) 0.25s, border-color 0.3s var(--ease-out) 0.25s;
+  }
+  .q-node.is-passed { @apply bg-bone border-bone; }
+
+  .access-row {
+    @apply grid items-center px-4 gap-x-3;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .access-row > .access-path { grid-column: 1 / -1; padding-top: 8px; }
+  .access-row > :not(.access-path) { @apply h-8; display: flex; align-items: center; }
+  @media (min-width: 640px) {
+    .access-row { grid-template-columns: minmax(0, 2fr) repeat(4, minmax(0, 1fr)); }
+    .access-row > .access-path { grid-column: auto; padding-top: 0; }
+  }
+  .access-cell {
+    @apply shrink-0 w-[9px] h-[9px] border border-muted/70;
+    background: linear-gradient(to top right, transparent 46%, #939b94 46% 54%, transparent 54%);
+    transition: background-color 0.2s var(--ease-out), border-color 0.2s var(--ease-out);
+  }
+  .access-cell.is-in { background: #e4e8e2; border-color: #e4e8e2; }
+  .access-cell.is-bad { background: #f2565c; border-color: #f2565c; }
+
+  /* A ruler of days, one mark a week, read with a cursor. */
+  .day-rule {
+    @apply block w-full cursor-ew-resize;
+    height: 44px;
+    appearance: none;
+    background:
+      linear-gradient(90deg, transparent var(--at), rgba(11, 13, 12, 0.72) var(--at)),
+      repeating-linear-gradient(90deg, #e9e6dc 0 1px, transparent 1px calc(100% * 28 / 208)) 0 100% / 100% 20px no-repeat,
+      repeating-linear-gradient(90deg, rgba(233, 230, 220, 0.6) 0 1px, transparent 1px calc(100% * 7 / 208)) 0 100% / 100% 11px no-repeat;
+    border-bottom: 1px solid #29302b;
+    touch-action: pan-y;
+  }
+  .day-rule::-webkit-slider-thumb { appearance: none; width: 3px; height: 44px; background: rgb(var(--phosphor)); border-radius: 1px; }
+  .day-rule::-moz-range-thumb { width: 3px; height: 44px; border: 0; background: rgb(var(--phosphor)); border-radius: 1px; }
+  .day-rule.is-listed::-webkit-slider-thumb { background: #f2565c; }
+  .day-rule.is-listed::-moz-range-thumb { background: #f2565c; }
+
+  .close-print {
+    @apply absolute pointer-events-none;
+    right: -12vw; top: -18vw; width: min(74vw, 1100px); aspect-ratio: 1100 / 1320;
+    background: url("/latent-print.webp") center / contain no-repeat;
+    opacity: 0.34;
+    transform: rotate(14deg);
+    mask-image: linear-gradient(80deg, transparent 12%, #000 62%);
+  }
+  @media (max-width: 1023px) { .close-print { width: 130vw; right: -62vw; top: -24vw; opacity: 0.2; } }
+  html[data-motion="reduced"] .q-line::after,
+  html[data-motion="reduced"] .q-ask,
+  html[data-motion="reduced"] .q-node { transition: none; }
+
   /* A ruled ledger line, for any list of label / meter / count. */
   .ledger-row { @apply py-2.5 border-b border-border/60; }
   .ledger-row:first-child { @apply border-t; }
